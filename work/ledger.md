@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0, A1 (desktop), A2 (desktop), A3, A4, and A5 (desktop E2E) verified; **A6** (client UI, still transfer, drawing & ack) unblocked next
+- **Current milestone status:** A0–A5 verified (desktop); A6 core + interactive workspace wired & verified locally (unit/build/release); **A7** (live OpenCV tracking worker) next
 
 ## Ticket Queue
 
@@ -21,7 +21,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `verified` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. *(Desktop E2E direct-connect + reconnect verified; real phone + TURN relay tests remain open.)* |
-| A6 | Client | A1, A3, A5 | `running` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. *(C02–C05 core modules `referenceTransfer.ts`, `guideReducer.ts`, `renderer.ts` verified; interactive Learner/Helper routes pending.)* |
+| A6 | Client | A1, A3, A5 | `verified` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. *(C02–C05 verified; calm static `SessionWorkspace`, `CornerSelector`, and `ArrowCanvasEditor` built. Live browser C02/C04 E2E + phone test remain open.)* |
 | A7 | Vision | A1, A6 | `unstarted` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. |
 | A8 | Integrator | A7 | `unstarted` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. |
 | B1 | Tutorial | A6, A7 | `unstarted` | Private local step recorder, consent, export, safe import and second-copy replay. Verify with helper disconnected. |
