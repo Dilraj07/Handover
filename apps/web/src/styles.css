@@ -298,58 +298,55 @@ img {
   }
 }
 
-/* --- Hero (Bold Editorial Risograph Poster + Live Aura) --- */
+/* --- Hero (Luxury Editorial Monochrome Marble + Optical Lens) --- */
 
 .hero {
   position: relative;
   margin-top: -4.2rem;
-  min-height: min(90vh, 50rem);
+  min-height: min(92vh, 52rem);
   display: flex;
   align-items: center;
   overflow: hidden;
-  background: var(--kt-ink);
+  background: #09090b;
 }
 
-.hero-grid-bg {
+.hero-marble-img {
   position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
-  background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse 80% 75% at 62% 50%, #000 30%, transparent 100%);
-  mask-image: radial-gradient(ellipse 80% 75% at 62% 50%, #000 30%, transparent 100%);
+  right: 0;
+  bottom: 0;
+  height: min(98%, 50rem);
+  width: auto;
+  max-width: min(58vw, 48rem);
+  object-fit: cover;
+  object-position: right bottom;
   pointer-events: none;
-}
-
-.hero-watermark {
-  position: absolute;
-  left: 50%;
-  top: 52%;
-  transform: translate(-50%, -50%);
-  font-family: var(--font-display);
-  font-size: clamp(7rem, 22vw, 21rem);
-  font-weight: 900;
-  letter-spacing: -0.06em;
-  line-height: 0.85;
-  color: rgba(255, 255, 255, 0.024);
-  white-space: nowrap;
-  user-select: none;
-  pointer-events: none;
+  z-index: 1;
 }
 
 .hero-aura {
   position: absolute;
-  width: 44vw;
-  height: 44vw;
-  max-width: 40rem;
-  max-height: 40rem;
-  right: 4%;
-  top: 50%;
-  margin-top: -20rem;
+  width: 42vw;
+  height: 42vw;
+  max-width: 38rem;
+  max-height: 38rem;
+  right: 6%;
+  top: 12%;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(255, 107, 107, 0.24) 0%, rgba(78, 205, 196, 0.2) 48%, transparent 72%);
-  filter: blur(72px);
+  background: radial-gradient(circle, rgba(255, 107, 107, 0.14) 0%, rgba(78, 205, 196, 0.08) 52%, transparent 74%);
+  filter: blur(80px);
   pointer-events: none;
-  animation: aura-drift 16s ease-in-out infinite;
+  z-index: 0;
+  animation: aura-drift 18s ease-in-out infinite;
+}
+
+.hero-bottom-fade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, #09090b 0%, #09090b 38%, rgba(9, 9, 11, 0.62) 56%, rgba(9, 9, 11, 0) 76%),
+    linear-gradient(180deg, rgba(9, 9, 11, 0.55) 0%, transparent 18%, transparent 86%, var(--kt-ink) 100%);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .hero-content {
@@ -358,24 +355,15 @@ img {
   width: 100%;
   max-width: 78rem;
   margin: 0 auto;
-  padding: 7.2rem 1.5rem 3.5rem;
+  padding: 7.5rem 1.5rem 4rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-  gap: 2rem;
+  grid-template-columns: minmax(0, 38rem);
   align-items: center;
 }
 
-.hero-art-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.hero-art-img {
-  width: min(100%, 33.5rem);
-  height: auto;
-  display: block;
-  filter: drop-shadow(0 28px 56px rgba(0, 0, 0, 0.45));
+.hero-copy {
+  position: relative;
+  z-index: 2;
 }
 
 .eyebrow {
@@ -1598,12 +1586,15 @@ img {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
   }
-  .hero-art-img {
-    width: min(88%, 23rem);
-    margin-top: 0.75rem;
+  .hero-marble-img {
+    max-width: 100%;
+    width: 100%;
+    height: auto;
+    opacity: 0.42;
   }
-  .hero-watermark {
-    display: none;
+  .hero-bottom-fade {
+    background:
+      linear-gradient(180deg, rgba(9, 9, 11, 0.65) 0%, rgba(9, 9, 11, 0.55) 50%, var(--kt-ink) 100%);
   }
   .nav-links {
     display: none;

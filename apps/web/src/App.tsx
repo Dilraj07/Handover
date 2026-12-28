@@ -135,9 +135,13 @@ export function App() {
       ) : (
         <main id="top">
           <section className="hero" aria-labelledby="hero-heading">
-            <div className="hero-grid-bg" aria-hidden="true" />
+            <img
+              className="hero-marble-img"
+              src="/images/hero-marble-lens.jpg"
+              alt="Monochrome stippled marble hand with a circular optical lens revealing crisp smooth marble and coral contour registration lines"
+            />
             <div className="hero-aura" aria-hidden="true" />
-            <div className="hero-watermark" aria-hidden="true">HANDOVER</div>
+            <div className="hero-bottom-fade" aria-hidden="true" />
 
             <div className="hero-content">
               <div className="hero-copy">
@@ -171,14 +175,6 @@ export function App() {
                     <PixelArrowIcon size={15} />
                   </a>
                 </div>
-              </div>
-
-              <div className="hero-art-stage">
-                <img
-                  className="hero-art-img float-gentle"
-                  src="/images/hero-handover.png"
-                  alt="Risograph illustration of a teal hand cradling a corner-registered card while a pointing hand locks onto a coral target"
-                />
               </div>
             </div>
           </section>
