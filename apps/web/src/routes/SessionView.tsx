@@ -355,7 +355,14 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
       await controllerRef.current?.decidePending(pendingId, approve);
       setStatusNote(approve ? 'Helper admitted. Connecting peer link…' : 'Request rejected.');
     } catch (err) {
-      setErrorNote(err instanceof Error ? err.message : 'Decision failed.');
+      const msg = err instanceof Error ? err.message : 'Decision failed.';
+      if (msg.includes('403')) {
+        setErrorNote(
+          'Approval denied (403). If you opened the invite link in the same browser profile, it replaced your learner cookie — open the link in an Incognito window or another browser and retry.',
+        );
+      } else {
+        setErrorNote(msg);
+      }
     }
   };
 
@@ -599,6 +606,10 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
               {copied ? 'Copied' : 'Copy link'}
             </button>
           </div>
+          <p className="workspace-scope-note" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
+            Testing on this PC? Open this link in an <strong>Incognito window</strong> or a second
+            browser so both roles keep separate session cookies.
+          </p>
         </div>
       )}
 
