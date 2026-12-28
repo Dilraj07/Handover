@@ -716,6 +716,103 @@ img {
   margin: 0 auto;
 }
 
+.flow-art-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 2.25rem;
+}
+
+.flow-art-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.5rem 0.9rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+  color: var(--kt-muted);
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0.48;
+  transition: opacity 220ms ease, transform 240ms var(--ease-out), border-color 220ms ease, color 220ms ease;
+}
+
+.flow-art-tab:focus-visible {
+  outline: 2px solid var(--kt-teal);
+  outline-offset: 4px;
+  border-radius: 0.5rem;
+}
+
+.flow-art-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 7.2rem;
+}
+
+.flow-art-figure img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  transition: transform 280ms var(--ease-out);
+}
+
+.flow-art-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.flow-art-num {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flow-art-tab:hover {
+    opacity: 0.92;
+    color: var(--kt-paper);
+  }
+  .flow-art-tab:hover .flow-art-figure img {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
+.flow-art-tab--active {
+  opacity: 1;
+  color: var(--kt-paper);
+}
+
+.flow-art-tab--active .flow-art-figure img {
+  transform: translateY(-4px) scale(1.05);
+}
+
+.flow-art-tab--coral.flow-art-tab--active {
+  border-bottom-color: var(--kt-coral);
+}
+
+.flow-art-tab--paper.flow-art-tab--active {
+  border-bottom-color: var(--kt-paper);
+}
+
+.flow-art-tab--teal.flow-art-tab--active {
+  border-bottom-color: var(--kt-teal);
+}
+
+.flow-art-tab--dark.flow-art-tab--active {
+  border-bottom-color: rgba(255, 255, 255, 0.7);
+}
+
 .flow-stack-caption {
   margin: 1.5rem auto 0;
   text-align: center;
@@ -1459,6 +1556,10 @@ img {
   .flow-grid {
     grid-template-columns: 1fr;
   }
+  .flow-art-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
   .hero-seal-wrap {
     display: none;
   }
@@ -1505,6 +1606,8 @@ img {
   }
   .feature-art-card,
   .feature-art-bg,
+  .flow-art-tab,
+  .flow-art-figure img,
   .flow-band,
   .flow-band-arrow,
   .btn,

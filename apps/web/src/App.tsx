@@ -20,6 +20,13 @@ const HERO_PHRASES: readonly string[] = [
   'HIDE INSTANTLY ON LOSS',
 ];
 
+const FLOW_ART: readonly { src: string; num: string; label: string; tone: string }[] = [
+  { src: '/images/art/art-handoff.png', num: '01', label: 'Admit & pair', tone: 'coral' },
+  { src: '/images/art/art-frame.png', num: '02', label: 'Freeze the frame', tone: 'paper' },
+  { src: '/images/art/art-point.png', num: '03', label: 'Mark & acknowledge', tone: 'teal' },
+  { src: '/images/art/art-loop.png', num: '04', label: 'Track or hide', tone: 'dark' },
+];
+
 const FLOW_CAPTIONS: readonly string[] = [
   '01 / 04 · Single-use invite and three-word phrase establish an encrypted peer link.',
   '02 / 04 · One sharp reference still is chunked (HVR1) and SHA-256 verified.',
@@ -290,6 +297,34 @@ export function App() {
               onMouseEnter={() => setFlowPaused(true)}
               onMouseLeave={() => setFlowPaused(false)}
             >
+              <div className="flow-art-strip" role="tablist" aria-label="Architecture steps">
+                {FLOW_ART.map((item, idx) => {
+                  const stepIdx = idx as FlowStepIndex;
+                  const isActive = activeStep === stepIdx;
+                  return (
+                    <button
+                      key={item.num}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`flow-art-tab flow-art-tab--${item.tone} ${isActive ? 'flow-art-tab--active' : ''}`}
+                      onClick={() => {
+                        setActiveStep(stepIdx);
+                        setFlowPaused(true);
+                      }}
+                    >
+                      <span className="flow-art-figure">
+                        <img src={item.src} alt="" aria-hidden="true" />
+                      </span>
+                      <span className="flow-art-label">
+                        <span className="flow-art-num">{item.num}</span>
+                        <span>{item.label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <div className="flow-list" role="list">
                 {(
                   [
