@@ -279,41 +279,35 @@ export function App() {
               onMouseLeave={() => setFlowPaused(false)}
             >
               <div className="flow-list" role="list">
-                <div className="flow-rail" aria-hidden="true">
-                  <span
-                    className="flow-rail-thumb"
-                    style={{ transform: `translateY(${activeStep * 100}%)` }}
-                  />
-                </div>
                 {(
                   [
-                    ['01', 'Admit & pair', 'Single-use link, host-only cookies, and three-word pairing confirmation.', 'Durable Object'],
-                    ['02', 'Freeze the frame', 'One upright JPEG transferred in integrity-checked binary chunks.', 'HVR1 · SHA-256'],
-                    ['03', 'Mark & acknowledge', 'Revisioned arrow actions validated strictly inside the chosen corners.', 'guidance.v1'],
-                    ['04', 'Track or hide', 'If confidence drops or frames stall, the overlay clears itself immediately.', '180 ms guard'],
+                    ['01', 'Admit & pair', 'Single-use link, host-only cookies, and three-word pairing confirmation.', 'Durable Object', 'coral'],
+                    ['02', 'Freeze the frame', 'One upright JPEG transferred in integrity-checked binary chunks.', 'HVR1 · SHA-256', 'paper'],
+                    ['03', 'Mark & acknowledge', 'Revisioned arrow actions validated strictly inside the chosen corners.', 'guidance.v1', 'teal'],
+                    ['04', 'Track or hide', 'If confidence drops or frames stall, the overlay clears itself immediately.', '180 ms guard', 'dark'],
                   ] as const
-                ).map(([num, title, desc, chip], idx) => {
+                ).map(([num, title, desc, chip, tone], idx) => {
                   const stepIdx = idx as FlowStepIndex;
                   const isActive = activeStep === stepIdx;
                   return (
                     <button
                       key={num}
                       type="button"
-                      className={`flow-row flow-row-btn ${isActive ? 'flow-row--active' : ''}`}
+                      className={`flow-band flow-band--${tone} ${isActive ? 'flow-band--active' : ''}`}
                       onClick={() => {
                         setActiveStep(stepIdx);
                         setFlowPaused(true);
                       }}
                       onFocus={() => setActiveStep(stepIdx)}
                     >
-                      <span className="flow-num">{num}</span>
+                      <span className="flow-band-num">{num}</span>
                       <div style={{ textAlign: 'left' }}>
-                        <h3 className="flow-title">{title}</h3>
-                        <p className="flow-desc">{desc}</p>
+                        <h3 className="flow-band-title">{title}</h3>
+                        <p className="flow-band-desc">{desc}</p>
                       </div>
                       <span className="flow-row-end">
-                        <span className="flow-chip">{chip}</span>
-                        <PixelArrowIcon size={15} className="flow-arrow" />
+                        <span className="flow-band-chip">{chip}</span>
+                        <PixelArrowIcon size={16} className="flow-band-arrow" />
                       </span>
                     </button>
                   );
