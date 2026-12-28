@@ -53,5 +53,8 @@ jobs:
       - name: OpenCV.js WASM browser Web Worker probe (A1)
         run: npm run test:vision
 
+      - name: Two-context WebRTC loopback test (A2)
+        run: npm run test:webrtc
+
       - name: Release asset and privacy assertions
         run: npm run test:release

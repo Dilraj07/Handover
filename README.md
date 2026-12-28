@@ -14,8 +14,8 @@ A **learner** opens a link on a phone, approves a remote **helper** via a single
 | **A3** Contracts v1 | `verified` (local) | Zod + 11 JSON Schemas, room/signaling/control decoders, `HVR1` binary codec (29 unit tests) |
 | **A4** Rooms & signaling | `verified` (local) | Worker + SQLite `Room` Durable Object, cookies/CSRF, hibernating WS, R01–R05 verified |
 | **A1** OpenCV.js WASM probe | `verified` (desktop) | Real Chrome 159 Web Worker probe (`715 ms` init, 8/8 exports, `0.135 px` error) + C01 geometry (1,000 round trips); real phone photo pair pending |
-| **A2** Camera & WebRTC loopback | `unstarted` | Next unblocked risk check |
-| **A5–A8** RTC, client, tracking, M1 pilot | `unstarted` | Pending A1/A2/A4 |
+| **A2** Camera & WebRTC loopback | `verified` (desktop) | CaptureSource + PeerLink + 2-context Chrome 159 loopback (`640×480`, `guidance.v1` JSON+binary); real phone + HTTPS + TURN pending |
+| **A5–A8** RTC, client, tracking, M1 pilot | `unstarted` | **A5** now unblocked |
 | **B1–B3** Tutorials (M2), Cloud library (M3), Ghost Hands (M4) | `unstarted` | Post-M1 |
 
 > Live progress and exact verification logs live in [work/ledger.md](work/ledger.md).

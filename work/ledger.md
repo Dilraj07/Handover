@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0 (`7a743dd`), A3 (`aef489d`), A4 (`10954a7`), and A1 (desktop WASM worker + C01 geometry) verified; A2 and mobile A1 photo-pair run open
+- **Current milestone status:** A0, A1 (desktop), A2 (desktop), A3, and A4 verified; **A5** (RTC over real signaling) unblocked next
 
 ## Ticket Queue
 
@@ -17,7 +17,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 |---|---|---|---|---|
 | A0 | Integrator | Clean checkout | `verified` | Scaffold `03-stack.md`. Verify locked install, strict builds, CI, health and contract generation from clean clone. |
 | A1 | Vision | A0 | `verified` | Load actual WASM offline in worker. Process a real planar photo pair, invert transforms and measure known corners. Prove features listed in `07-tracking.md` exist. Log frame timing and memory. *(Desktop WASM worker + C01 passed; mobile + real photo pair still open.)* |
-| A2 | Media | A0 | `unstarted` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. |
+| A2 | Media | A0 | `verified` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. *(Desktop two-context loopback verified; real phone + HTTPS + TURN remain open.)* |
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `unstarted` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. |
@@ -116,4 +116,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A1/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: C01 1,000/1,000 round trips <0.5 CSS px; WASM init 715.0 ms; ORB matches 193; LK flow 80/80; homography shift error 0.135 px (target <=2.0 px); total probe 79.2 ms.
 Remaining privacy, performance or platform risks: Real planar photo pair and Android Chrome mobile timing/memory remain open hardware checks.
 Status and next unblocked action: verified (desktop worker + C01). Next unblocked ticket: A2 (camera permission + two-context real WebRTC loopback harness).
+```
+
+```text
+Ticket / owner / date: A2 / Media / 2026-12-28
+Base revision / change identifier / artifact digest: 55e2518 (main) / apps/web dist 3 files 328608 B
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, Chromium 159.0.8154.113 (no new dependencies added)
+Reproduced failure or acceptance test: Independent video/audio permission denial (M01), relaxed OverconstrainedError retry, bounded ICE buffer (128/10s), safe getStats deltas, and real two-context Chromium WebRTC call (M02) with helper opening zero cameras, guidance.v1 JSON+binary round-trip, and track teardown.
+Implementation and trade-off: Added BrowserCaptureSource, BoundedIceBuffer, computeRtcQualityDelta, WebRtcPeerLink (MDN perfect negotiation, learner impolite / helper polite), unit tests, and scripts/test-webrtc.mjs. Synthetic media flags restricted strictly to isolated test script.
+Commands run, exit codes, passed/failed/skipped counts: npm run verify (0: lint 0 errors, clean-clone typecheck 5/5, contracts:check 11/11, vitest 15/15 files & 51/51 tests, build clean, test:rooms R01–R05 PASS, test:vision PASS, test:webrtc PASS, test:release PASS).
+Real devices, network, server profile, browser and OS: Two isolated desktop Chromium 159.0.8154.113 contexts on localhost; no phone, external STUN, or TURN tested yet.
+Sanitized output paths and reproducible inputs: work/evidence/A2/2026-12-28/summary.md
+Threshold, observed value, sample size, rejected samples and why: Helper decoded 640x480 video, 0 errors, 8-byte binary round-trip intact, 100% local tracks ended on teardown.
+Remaining privacy, performance or platform risks: Real Android rear camera, orientation, trusted HTTPS origin, and cross-network TURN relay remain open hardware/network gates.
+Status and next unblocked action: verified (desktop loopback). Next unblocked ticket: A5 (join and call through real room signaling Worker + Durable Object).
 ```
