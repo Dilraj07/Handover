@@ -226,6 +226,12 @@ export function App() {
               </article>
 
               <article className="feature-art-card aura-card">
+                <img
+                  className="card-cutout-chrome float-gentle"
+                  src="/images/chrome-sculpture.png"
+                  alt=""
+                  aria-hidden="true"
+                />
                 <div className="feature-art-copy">
                   <h3 className="feature-art-title">Runs locally in your browser</h3>
                   <p className="feature-art-text">
@@ -314,11 +320,14 @@ export function App() {
                 })}
               </div>
 
-              <figure className="flow-illu-frame float-gentle" style={{ margin: 0 }}>
-                <img
-                  src="/images/architecture-layers.jpg"
-                  alt="Exploded isometric multi-layer architectural illustration showing the reference surface plate, corner-registered frosted glass plane, vertical alignment lines, and coral-to-teal guidance arrow"
-                />
+              <figure className="flow-illu-frame" style={{ margin: 0 }}>
+                <div className="flow-sculpture-stage">
+                  <img
+                    className="sculpture-sway"
+                    src="/images/spiral-sculpture.png"
+                    alt="Sculptural 3D spiral of matte white ceramic fins with satin teal inner curves and coral rim light"
+                  />
+                </div>
                 <figcaption className="flow-illu-caption" aria-live="polite">
                   {FLOW_CAPTIONS[activeStep]}
                 </figcaption>
