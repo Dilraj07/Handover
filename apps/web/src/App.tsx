@@ -6,11 +6,19 @@ import {
   type ReadyzResponse,
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
-import { ArchitectureFlowVisual, type FlowStepIndex } from './components/ArchitectureFlowVisual.js';
 import { FlowWave, HandoverLogo, RotatingSeal } from './components/BrandLogo.js';
 import { KineticWord, Typewriter } from './components/KineticText.js';
 import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
 import { SessionWorkspace } from './routes/SessionView.js';
+
+type FlowStepIndex = 0 | 1 | 2 | 3;
+
+const FLOW_CAPTIONS: readonly string[] = [
+  '01 / 04 · Single-use invite and three-word phrase establish an encrypted peer link.',
+  '02 / 04 · One sharp reference still is chunked (HVR1) and SHA-256 verified.',
+  '03 / 04 · Helper marks the frozen still; learner commits the revisioned arrow.',
+  '04 / 04 · Arrow tracks the registered plane — and hides immediately on loss.',
+];
 
 type ServiceState =
   | { kind: 'loading' }
@@ -312,19 +320,28 @@ export function App() {
                 })}
               </div>
 
-              <ArchitectureFlowVisual
-                activeStep={activeStep}
-                onSelectStep={(step) => {
-                  setActiveStep(step);
-                  setFlowPaused(true);
-                }}
-              />
+              <figure className="flow-illu-frame float-gentle" style={{ margin: 0 }}>
+                <img
+                  src="/images/architecture-layers.jpg"
+                  alt="Exploded isometric multi-layer architectural illustration showing the reference surface plate, corner-registered frosted glass plane, vertical alignment lines, and coral-to-teal guidance arrow"
+                />
+                <figcaption className="flow-illu-caption" aria-live="polite">
+                  {FLOW_CAPTIONS[activeStep]}
+                </figcaption>
+              </figure>
             </div>
           </section>
 
-          <FlowWave fill="#FFFFFF" />
+          <FlowWave fill="#000000" />
 
-          <section id="privacy" className="paper-section" aria-labelledby="privacy-heading">
+          <section id="privacy" className="privacy-fullbleed" aria-labelledby="privacy-heading">
+            <img
+              className="privacy-bg"
+              src="/images/sculpture-hand.jpg"
+              alt=""
+              aria-hidden="true"
+            />
+            <div className="privacy-bg-scrim" aria-hidden="true" />
             <div className="paper-inner">
               <div className="stats-strip">
                 <div>
@@ -345,37 +362,25 @@ export function App() {
                 </div>
               </div>
 
-              <div className="privacy-split">
-                <div>
-                  <h2
-                    id="privacy-heading"
-                    className="section-title"
-                    style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}
-                  >
-                    <PixelShieldIcon size={30} />
-                    <span>Private by default.</span>
-                  </h2>
-                  <p className="privacy-copy">
-                    One person points. Nothing watches in the background. Camera and microphone
-                    access wait for your explicit tap, nothing is recorded by default, video stays
-                    peer-to-peer, and room credentials expire automatically after your session
-                    ends.
-                  </p>
-                </div>
-
-                <figure className="privacy-art" style={{ margin: 0 }}>
-                  <img
-                    src="/images/sculpture-hand.jpg"
-                    alt="Classical white marble hand pointing toward a single coral-to-teal anchor point — symbolizing intentional human guidance"
-                  />
-                </figure>
-              </div>
+              <h2
+                id="privacy-heading"
+                className="section-title"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}
+              >
+                <PixelShieldIcon size={30} />
+                <span>Private by default.</span>
+              </h2>
+              <p className="privacy-copy">
+                One person points. Nothing watches in the background. Camera and microphone access
+                wait for your explicit tap, nothing is recorded by default, video stays
+                peer-to-peer, and room credentials expire automatically after your session ends.
+              </p>
             </div>
           </section>
         </main>
       )}
 
-      <footer className="footer">
+      <footer className="footer footer-dark">
         <div className="footer-inner">
           <span className="footer-brand">
             <HandoverLogo size={20} />
