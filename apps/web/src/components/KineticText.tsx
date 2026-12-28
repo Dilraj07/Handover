@@ -128,7 +128,7 @@ export function CyclingTypewriter({ phrases, className = '' }: CyclingTypewriter
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   });
   const [phraseIdx, setPhraseIdx] = useState(0);
-  const [count, setCount] = useState(() => (reduced ? (phrases[0]?.length ?? 0) : 0));
+  const [count, setCount] = useState(() => Array.from(phrases[0] ?? '').length);
   const [deleting, setDeleting] = useState(false);
 
   const current = phrases[phraseIdx] ?? '';

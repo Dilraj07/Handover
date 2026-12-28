@@ -6,7 +6,7 @@ import {
   type ReadyzResponse,
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
-import { FlowWave, HandoverLogo, RotatingSeal } from './components/BrandLogo.js';
+import { FlowWave, HandoverLogo } from './components/BrandLogo.js';
 import { CyclingTypewriter, KineticWord } from './components/KineticText.js';
 import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
 import { SessionWorkspace } from './routes/SessionView.js';
@@ -135,16 +135,12 @@ export function App() {
       ) : (
         <main id="top">
           <section className="hero" aria-labelledby="hero-heading">
-            <img
-              className="hero-media"
-              src="/images/hero-panel.jpg"
-              alt="Matte dark hardware control panel lit with coral and teal corner registration brackets"
-            />
+            <div className="hero-grid-bg" aria-hidden="true" />
             <div className="hero-aura" aria-hidden="true" />
-            <div className="hero-scrim" aria-hidden="true" />
+            <div className="hero-watermark" aria-hidden="true">HANDOVER</div>
 
             <div className="hero-content">
-              <div>
+              <div className="hero-copy">
                 <p className="eyebrow">
                   <CyclingTypewriter phrases={HERO_PHRASES} />
                 </p>
@@ -177,9 +173,12 @@ export function App() {
                 </div>
               </div>
 
-              <div className="hero-seal-wrap">
-                <RotatingSeal size={124} />
-                <span className="hero-seal-label">On-device CV</span>
+              <div className="hero-art-stage">
+                <img
+                  className="hero-art-img float-gentle"
+                  src="/images/hero-handover.png"
+                  alt="Risograph illustration of a teal hand cradling a corner-registered card while a pointing hand locks onto a coral target"
+                />
               </div>
             </div>
           </section>
