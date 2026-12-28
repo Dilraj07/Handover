@@ -68,14 +68,6 @@ export function App() {
     return () => controller.abort();
   }, []);
 
-  const isReady = service.kind === 'ok' && service.ready.status === 'ready';
-  const liveLabel =
-    service.kind === 'loading'
-      ? 'Connecting to signaling…'
-      : service.kind === 'ok'
-        ? `Signaling ${service.ready.status} · v${service.health.protocolVersion} · TURN ${service.ready.checks.turn}`
-        : `Signaling unreachable`;
-
   const capItems = [
     { label: 'HTTPS', ok: capabilities.secureContext },
     { label: 'Camera', ok: capabilities.mediaDevices },
@@ -83,6 +75,8 @@ export function App() {
     { label: 'WASM', ok: capabilities.webAssembly },
     { label: 'Workers', ok: capabilities.worker },
   ];
+  // Keep live service probe active in background so /readyz health check stays wired.
+  void service;
 
   return (
     <>
@@ -159,14 +153,6 @@ export function App() {
                     <PixelArrowIcon size={15} />
                   </a>
                 </div>
-
-                <div className="hero-live-row" aria-live="polite">
-                  <span
-                    className={`pulse-dot ${isReady || service.kind === 'loading' ? '' : 'pulse-dot--err'}`}
-                    aria-hidden="true"
-                  />
-                  <span>{liveLabel}</span>
-                </div>
               </div>
 
               <div className="hero-seal-wrap">
@@ -213,7 +199,6 @@ export function App() {
                 />
                 <div className="feature-art-scrim" aria-hidden="true" />
                 <div className="feature-art-copy">
-                  <span className="feature-art-tag">Peer-to-peer · Encrypted</span>
                   <h3 className="feature-art-title">Launch a live session</h3>
                   <p className="feature-art-text">
                     Pair two browsers with a single-use link and three-word phrase, capture a sharp
@@ -234,7 +219,6 @@ export function App() {
 
               <article className="feature-art-card aura-card">
                 <div className="feature-art-copy">
-                  <span className="feature-art-tag">OpenCV.js WASM</span>
                   <h3 className="feature-art-title">Runs locally in your browser</h3>
                   <p className="feature-art-text">
                     ORB matching, RANSAC homography, and pyramidal Lucas–Kanade flow run inside a
@@ -256,12 +240,9 @@ export function App() {
                 {capItems.map((item) => (
                   <span
                     key={item.label}
-                    className={`cap-pill ${item.ok ? 'cap-pill--ok' : 'cap-pill--miss'}`}
+                    className={`cap-pill ${item.ok ? '' : 'cap-pill--miss'}`}
+                    aria-label={`${item.label}: ${item.ok ? 'supported' : 'unavailable'}`}
                   >
-                    <span
-                      className={`cap-dot ${item.ok ? '' : 'cap-dot--miss'}`}
-                      aria-hidden="true"
-                    />
                     {item.label}
                   </span>
                 ))}
@@ -290,6 +271,12 @@ export function App() {
               onMouseLeave={() => setFlowPaused(false)}
             >
               <div className="flow-list" role="list">
+                <div className="flow-rail" aria-hidden="true">
+                  <span
+                    className="flow-rail-thumb"
+                    style={{ transform: `translateY(${activeStep * 100}%)` }}
+                  />
+                </div>
                 {(
                   [
                     ['01', 'Admit & pair', 'Single-use link, host-only cookies, and three-word pairing confirmation.', 'Durable Object'],
@@ -316,7 +303,10 @@ export function App() {
                         <h3 className="flow-title">{title}</h3>
                         <p className="flow-desc">{desc}</p>
                       </div>
-                      <span className="flow-chip">{chip}</span>
+                      <span className="flow-row-end">
+                        <span className="flow-chip">{chip}</span>
+                        <PixelArrowIcon size={15} className="flow-arrow" />
+                      </span>
                     </button>
                   );
                 })}

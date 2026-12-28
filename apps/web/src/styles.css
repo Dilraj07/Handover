@@ -657,32 +657,70 @@ img {
 }
 
 .flow-list {
+  position: relative;
   display: flex;
   flex-direction: column;
+  padding-left: 1.5rem;
+}
+
+.flow-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.flow-rail-thumb {
+  display: block;
+  width: 100%;
+  height: 25%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--kt-coral), var(--kt-teal));
+  transition: transform 420ms var(--ease-out);
 }
 
 .flow-row {
   display: grid;
-  grid-template-columns: 3.2rem 1fr auto;
+  grid-template-columns: 3.1rem 1fr auto;
   align-items: center;
-  gap: 1.25rem;
-  padding: 1.6rem 0.5rem;
-  border-top: 1px solid var(--kt-hairline);
-  transition: transform 240ms var(--ease-out), border-color 220ms ease;
+  gap: 1.15rem;
+  padding: 1.45rem 1.15rem;
+  margin-bottom: 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid transparent;
+  transition:
+    transform 260ms var(--ease-out),
+    border-color 220ms ease,
+    background-color 220ms ease;
 }
 
 .flow-row:last-child {
-  border-bottom: 1px solid var(--kt-hairline);
+  margin-bottom: 0;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .flow-row:hover {
-    transform: translateX(0.6rem);
-    border-top-color: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.035);
+    border-color: rgba(255, 255, 255, 0.12);
+    transform: translateX(0.3rem);
   }
-  .flow-row:hover .flow-num {
-    color: var(--kt-coral);
-  }
+}
+
+.flow-row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.flow-arrow {
+  opacity: 0;
+  transform: translateX(-6px);
+  color: var(--kt-paper);
+  transition: opacity 220ms ease, transform 240ms var(--ease-out);
 }
 
 .flow-num {
@@ -744,9 +782,6 @@ img {
 .flow-row-btn {
   width: 100%;
   background: transparent;
-  border-left: none;
-  border-right: none;
-  border-bottom: none;
   color: inherit;
   font-family: inherit;
   cursor: pointer;
@@ -755,12 +790,12 @@ img {
 .flow-row-btn:focus-visible {
   outline: 2px solid var(--kt-teal);
   outline-offset: 2px;
-  border-radius: 0.75rem;
 }
 
 .flow-row--active {
-  transform: translateX(0.45rem);
-  border-top-color: rgba(78, 205, 196, 0.55);
+  background: linear-gradient(90deg, rgba(255, 107, 107, 0.1), rgba(78, 205, 196, 0.05) 70%, transparent);
+  border-color: rgba(255, 255, 255, 0.16);
+  transform: translateX(0.35rem);
 }
 
 .flow-row--active .flow-num {
@@ -768,8 +803,13 @@ img {
 }
 
 .flow-row--active .flow-chip {
-  border-color: rgba(78, 205, 196, 0.55);
-  color: var(--kt-teal);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: var(--kt-paper);
+}
+
+.flow-row--active .flow-arrow {
+  opacity: 1;
+  transform: translateX(0);
 }
 
 /* --- Interactive Architecture Flow Visual --- */
@@ -951,34 +991,19 @@ img {
 .cap-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.42rem 0.9rem;
+  padding: 0.42rem 0.95rem;
   border-radius: 999px;
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 500;
   border: 1px solid var(--kt-hairline);
-  background: var(--kt-surface);
-  color: var(--kt-paper);
-}
-
-.cap-pill--ok {
-  border-color: rgba(78, 205, 196, 0.35);
+  background: transparent;
+  color: #e4e4e7;
 }
 
 .cap-pill--miss {
   border-color: rgba(255, 107, 107, 0.45);
   color: var(--kt-coral);
-}
-
-.cap-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--kt-teal);
-}
-
-.cap-dot--miss {
-  background: var(--kt-coral);
+  text-decoration: line-through;
 }
 
 /* --- Organic Wave + White Editorial Privacy Band --- */
