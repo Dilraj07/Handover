@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0 verified (local workspace & build checks passing); A1, A2, and A3 unblocked
+- **Current milestone status:** A0 (`7a743dd`) and A3 verified locally; A1, A2, and A4 unblocked
 
 ## Ticket Queue
 
@@ -18,7 +18,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A0 | Integrator | Clean checkout | `verified` | Scaffold `03-stack.md`. Verify locked install, strict builds, CI, health and contract generation from clean clone. |
 | A1 | Vision | A0 | `unstarted` | Load actual WASM offline in worker. Process a real planar photo pair, invert transforms and measure known corners. Prove features listed in `07-tracking.md` exist. Log frame timing and memory. |
 | A2 | Media | A0 | `unstarted` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. |
-| A3 | Contracts | A0 | `unstarted` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
+| A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `unstarted` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `unstarted` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. |
 | A6 | Client | A1, A3, A5 | `unstarted` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. |
@@ -74,4 +74,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A0/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: N/A (bootstrap scaffold).
 Remaining privacy, performance or platform risks: Remote GitHub Actions CI not yet run; test:vision (A1) and test:e2e (A2/A5/A6) not yet implemented; no git commit yet; transitive EBADENGINE warnings for node >=22.18; Zod Rollup @__PURE__ comment warnings.
 Status and next unblocked action: verified (local). Next unblocked tickets: A1 (OpenCV.js WASM probe), A2 (camera & WebRTC loopback), and A3 (room + peer protocol contracts v1).
+```
+
+```text
+Ticket / owner / date: A3 / Contracts / 2026-12-28
+Base revision / change identifier / artifact digest: 7a743dd (main) / 11 JSON Schemas under packages/contracts/schemas/, apps/web dist 3 files 328608 B (index-KQ3_XxfI.js sha256:7d873cf6eb0007e6...)
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, npm 11.5.2 (no new dependencies added)
+Reproduced failure or acceptance test: Golden draw.put example from 06-protocol.md, HVR1 chunk boundaries (1-byte, exact cap 12288, partial last, non-zero byteOffset), oversized payloads (>8 KiB control, >64 KiB signaling), invalid UTF-8, unsupported versions, wrong sender role, bad magic/refId/part size, invalid/CCW/bowtie/tiny quads, zero-length/NaN arrows, and SDP non-echoing on error.
+Implementation and trade-off: Added primitives.ts, rooms.ts, protocol.ts, and hvr1.ts in packages/contracts/src/; exported 11 draft-2020-12 JSON Schemas; kept stateful point-in-polygon check for draw.put endpoints in A6 where the active reference lives.
+Commands run, exit codes, passed/failed/skipped counts: npm run contracts:gen (0, 11 schemas written); npm run verify (0: lint 0 errors, typecheck 5/5 workspaces, contracts:check 11/11 match, vitest 8/8 files & 29/29 tests passed, build passed, test:rooms 5/5 passed, test:release 3/3 files passed).
+Real devices, network, server profile, browser and OS: Local Windows desktop only; Wrangler local mode (Profile A).
+Sanitized output paths and reproducible inputs: work/evidence/A3/2026-12-28/summary.md
+Threshold, observed value, sample size, rejected samples and why: N/A (contract unit + local smoke checks).
+Remaining privacy, performance or platform risks: Point-in-polygon check on draw.put waits for active ref state (A6). Any change to v1 protocol requires an ADR.
+Status and next unblocked action: verified (local). Next unblocked tickets: A4 (Worker + SQLite Room Durable Object), A1 (OpenCV.js WASM probe), and A2 (camera & WebRTC loopback).
 ```

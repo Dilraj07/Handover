@@ -4,6 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { AppConfigSchema } from './config.js';
 import { ErrorEnvelopeSchema, HealthzResponseSchema, ReadyzResponseSchema } from './health.js';
+import { ControlMessageSchema } from './protocol.js';
+import {
+  CreateRoomResponseSchema,
+  DecisionRequestSchema,
+  RedeemInviteResponseSchema,
+  RoomStateResponseSchema,
+  SignalingFrameSchema,
+  TurnResponseSchema,
+} from './rooms.js';
 
 const pkgRoot = fileURLToPath(new URL('..', import.meta.url));
 const outDir = join(pkgRoot, 'schemas');
@@ -14,6 +23,13 @@ const TARGETS = [
   { name: 'healthz-response.schema.json', schema: HealthzResponseSchema },
   { name: 'readyz-response.schema.json', schema: ReadyzResponseSchema },
   { name: 'error-envelope.schema.json', schema: ErrorEnvelopeSchema },
+  { name: 'create-room-response.schema.json', schema: CreateRoomResponseSchema },
+  { name: 'redeem-invite-response.schema.json', schema: RedeemInviteResponseSchema },
+  { name: 'room-state-response.schema.json', schema: RoomStateResponseSchema },
+  { name: 'decision-request.schema.json', schema: DecisionRequestSchema },
+  { name: 'turn-response.schema.json', schema: TurnResponseSchema },
+  { name: 'signaling-frame.schema.json', schema: SignalingFrameSchema },
+  { name: 'control-message.schema.json', schema: ControlMessageSchema },
 ] as const;
 
 async function main(): Promise<void> {
