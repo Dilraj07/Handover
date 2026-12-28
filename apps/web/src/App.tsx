@@ -7,11 +7,18 @@ import {
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
 import { FlowWave, HandoverLogo, RotatingSeal } from './components/BrandLogo.js';
-import { KineticWord, Typewriter } from './components/KineticText.js';
+import { CyclingTypewriter, KineticWord } from './components/KineticText.js';
 import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
 import { SessionWorkspace } from './routes/SessionView.js';
 
 type FlowStepIndex = 0 | 1 | 2 | 3;
+
+const HERO_PHRASES: readonly string[] = [
+  'REAL-TIME SPATIAL GUIDANCE',
+  'ZERO CLOUD AI PROCESSING',
+  'ANCHORED ON YOUR DEVICE',
+  'HIDE INSTANTLY ON LOSS',
+];
 
 const FLOW_CAPTIONS: readonly string[] = [
   '01 / 04 · Single-use invite and three-word phrase establish an encrypted peer link.',
@@ -132,7 +139,7 @@ export function App() {
             <div className="hero-content">
               <div>
                 <p className="eyebrow">
-                  <Typewriter text="REAL-TIME SPATIAL GUIDANCE" />
+                  <CyclingTypewriter phrases={HERO_PHRASES} />
                 </p>
 
                 <h1 id="hero-heading" className="hero-title">
@@ -226,12 +233,6 @@ export function App() {
               </article>
 
               <article className="feature-art-card aura-card">
-                <img
-                  className="card-cutout-chrome float-gentle"
-                  src="/images/chrome-sculpture.png"
-                  alt=""
-                  aria-hidden="true"
-                />
                 <div className="feature-art-copy">
                   <h3 className="feature-art-title">Runs locally in your browser</h3>
                   <p className="feature-art-text">
@@ -264,15 +265,13 @@ export function App() {
             </div>
           </section>
 
-          <section id="how" className="section" aria-labelledby="how-heading">
-            <div className="section-header">
-              <div>
-                <p className="section-kicker">Architecture flow</p>
-                <h2 id="how-heading" className="section-title">
-                  <KineticWord text="Four quiet" />{' '}
-                  <KineticWord text="handshakes." gradient />
-                </h2>
-              </div>
+          <section id="how" className="section section--how" aria-labelledby="how-heading">
+            <div className="section-header section-header--centered">
+              <p className="section-kicker">Architecture flow</p>
+              <h2 id="how-heading" className="section-title">
+                <KineticWord text="Four quiet" />{' '}
+                <KineticWord text="handshakes." gradient />
+              </h2>
               <p className="section-note">
                 Every stage has one clear owner so a dropped packet or shaky camera can never leave
                 a misleading mark on screen.
@@ -280,7 +279,7 @@ export function App() {
             </div>
 
             <div
-              className="flow-grid"
+              className="flow-stack"
               onMouseEnter={() => setFlowPaused(true)}
               onMouseLeave={() => setFlowPaused(false)}
             >
@@ -320,18 +319,16 @@ export function App() {
                 })}
               </div>
 
-              <figure className="flow-illu-frame" style={{ margin: 0 }}>
-                <div className="flow-sculpture-stage">
-                  <img
-                    className="sculpture-sway"
-                    src="/images/spiral-sculpture.png"
-                    alt="Sculptural 3D spiral of matte white ceramic fins with satin teal inner curves and coral rim light"
-                  />
-                </div>
-                <figcaption className="flow-illu-caption" aria-live="polite">
-                  {FLOW_CAPTIONS[activeStep]}
-                </figcaption>
-              </figure>
+              <p className="flow-stack-caption" aria-live="polite">
+                {FLOW_CAPTIONS[activeStep]}
+              </p>
+            </div>
+
+            <div className="spiral-crown" aria-hidden="true">
+              <img
+                src="/images/spiral-sculpture.png"
+                alt=""
+              />
             </div>
           </section>
 

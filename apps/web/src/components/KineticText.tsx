@@ -112,6 +112,71 @@ export function Typewriter({ text, className = '' }: TypewriterProps) {
   );
 }
 
+interface CyclingTypewriterProps {
+  readonly phrases: readonly string[];
+  readonly className?: string;
+}
+
+/**
+ * Continuous back-and-forth typewriter loop: types a phrase forward,
+ * pauses, deletes back to empty, and cycles to the next phrase with a
+ * blinking coral caret. Respects prefers-reduced-motion by staying static.
+ */
+export function CyclingTypewriter({ phrases, className = '' }: CyclingTypewriterProps) {
+  const [reduced] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  });
+  const [phraseIdx, setPhraseIdx] = useState(0);
+  const [count, setCount] = useState(() => (reduced ? (phrases[0]?.length ?? 0) : 0));
+  const [deleting, setDeleting] = useState(false);
+
+  const current = phrases[phraseIdx] ?? '';
+
+  useEffect(() => {
+    if (reduced || phrases.length === 0) return;
+
+    const fullLen = Array.from(current).length;
+    let delay = deleting ? 36 : 64;
+
+    if (!deleting && count === fullLen) {
+      delay = 1650;
+    } else if (deleting && count === 0) {
+      delay = 320;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!deleting && count < fullLen) {
+        setCount((c) => c + 1);
+      } else if (!deleting && count === fullLen) {
+        setDeleting(true);
+      } else if (deleting && count > 0) {
+        setCount((c) => c - 1);
+      } else {
+        setDeleting(false);
+        setPhraseIdx((i) => (i + 1) % phrases.length);
+      }
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [count, current, deleting, phrases.length, reduced]);
+
+  const displayed = reduced ? current : Array.from(current).slice(0, count).join('');
+  const isHolding = !deleting && count === Array.from(current).length;
+
+  return (
+    <span className={`cycling-typewriter ${className}`.trim()} aria-label={current}>
+      <span aria-hidden="true">{displayed}</span>
+      {!reduced && (
+        <span
+          className={`caret-coral ${isHolding || count === 0 ? 'caret-coral--blink' : ''}`.trim()}
+          aria-hidden="true"
+        />
+      )}
+    </span>
+  );
+}
+
 interface MarqueeProps {
   readonly text: string;
   readonly ariaLabel?: string;
