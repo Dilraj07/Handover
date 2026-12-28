@@ -1,0 +1,59 @@
+name = "handover-signal"
+main = "src/entry/index.ts"
+compatibility_date = "2026-01-15"
+workers_dev = false
+
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/healthz", "/readyz"]
+
+[vars]
+APP_ORIGIN = "http://127.0.0.1:8787"
+ENVIRONMENT = "local"
+PROTOCOL_VERSION = "1"
+INVITE_TTL_SEC = "600"
+ROOM_TTL_SEC = "3600"
+MAX_REF_BYTES = "1048576"
+ENABLE_LIBRARY = "false"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[env.staging]
+name = "handover-signal-staging"
+workers_dev = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+PROTOCOL_VERSION = "1"
+INVITE_TTL_SEC = "600"
+ROOM_TTL_SEC = "3600"
+MAX_REF_BYTES = "1048576"
+ENABLE_LIBRARY = "false"
+
+[[env.staging.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[env.production]
+name = "handover-signal-production"
+workers_dev = false
+
+[env.production.vars]
+ENVIRONMENT = "production"
+PROTOCOL_VERSION = "1"
+INVITE_TTL_SEC = "600"
+ROOM_TTL_SEC = "3600"
+MAX_REF_BYTES = "1048576"
+ENABLE_LIBRARY = "false"
+
+[[env.production.durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"

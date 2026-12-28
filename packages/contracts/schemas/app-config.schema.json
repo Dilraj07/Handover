@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "APP_ORIGIN": {
+      "type": "string",
+      "format": "uri"
+    },
+    "ENVIRONMENT": {
+      "type": "string",
+      "enum": [
+        "local",
+        "staging",
+        "production"
+      ]
+    },
+    "PROTOCOL_VERSION": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 100
+    },
+    "INVITE_TTL_SEC": {
+      "default": 600,
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 3600
+    },
+    "ROOM_TTL_SEC": {
+      "default": 3600,
+      "type": "integer",
+      "minimum": 300,
+      "maximum": 14400
+    },
+    "MAX_REF_BYTES": {
+      "default": 1048576,
+      "type": "integer",
+      "minimum": 65536,
+      "maximum": 5242880
+    },
+    "ENABLE_LIBRARY": {
+      "default": "false",
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    }
+  },
+  "required": [
+    "APP_ORIGIN",
+    "ENVIRONMENT",
+    "PROTOCOL_VERSION"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@handover/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "schemas:gen": "npm run build && node dist/generate-schemas.js",
+    "schemas:check": "npm run build && node dist/generate-schemas.js --check"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

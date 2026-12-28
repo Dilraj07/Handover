@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "degraded"
+      ]
+    },
+    "service": {
+      "type": "string",
+      "const": "handover-signal"
+    },
+    "checks": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error"
+          ]
+        },
+        "roomsBinding": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error"
+          ]
+        },
+        "turn": {
+          "type": "string",
+          "enum": [
+            "configured",
+            "unconfigured"
+          ]
+        },
+        "library": {
+          "type": "string",
+          "enum": [
+            "enabled",
+            "disabled"
+          ]
+        }
+      },
+      "required": [
+        "config",
+        "roomsBinding",
+        "turn",
+        "library"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "status",
+    "service",
+    "checks"
+  ],
+  "additionalProperties": false
+}

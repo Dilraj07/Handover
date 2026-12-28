@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Builds and generated caches
+dist/
+build/
+coverage/
+.wrangler/
+.vite/
+*.tsbuildinfo
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+
+# Go (M3 optional library)
+services/library/bin/
+*.test
+*.out
+
+# Test reports and browser artifacts
+playwright-report/
+test-results/
+blob-report/
+
+# Private/raw evidence media (never commit raw camera footage or recordings)
+work/evidence/**/*.mp4
+work/evidence/**/*.webm
+work/evidence/**/*.mov
+work/evidence/**/*.avi
+work/evidence/**/*.wav
+work/evidence/**/*.mp3
+work/evidence/**/*.m4a
+work/evidence/**/raw/
+
+# OpenTofu / Terraform state
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+
+# OS and editor metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+
+# Logs
+*.log
+npm-debug.log*

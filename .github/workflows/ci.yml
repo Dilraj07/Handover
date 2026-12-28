@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Lint, typecheck, schema drift, and unit tests
+        run: npm run check
+
+      - name: Build packages, web app, and Worker dry-run
+        run: npm run build
+
+      - name: Local room Worker and Durable Object integration smoke test
+        run: npm run test:rooms
+
+      - name: Release asset and privacy assertions
+        run: npm run test:release
