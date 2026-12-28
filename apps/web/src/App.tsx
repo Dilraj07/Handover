@@ -6,17 +6,9 @@ import {
   type ReadyzResponse,
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
-import { KineticWord, Marquee, Typewriter } from './components/KineticText.js';
-import {
-  PixelArrowIcon,
-  PixelCameraIcon,
-  PixelCheckIcon,
-  PixelLockIcon,
-  PixelShieldIcon,
-  PixelSignalIcon,
-  PixelTargetIcon,
-  PixelWarningIcon,
-} from './components/PixelIcons.js';
+import { FlowWave, HandoverLogo, RotatingSeal } from './components/BrandLogo.js';
+import { KineticWord, Typewriter } from './components/KineticText.js';
+import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
 import { SessionWorkspace } from './routes/SessionView.js';
 
 type ServiceState =
@@ -63,43 +55,46 @@ export function App() {
     return () => controller.abort();
   }, []);
 
-  const serviceStatusText =
+  const isReady = service.kind === 'ok' && service.ready.status === 'ready';
+  const liveLabel =
     service.kind === 'loading'
-      ? 'Probing…'
+      ? 'Connecting to signaling…'
       : service.kind === 'ok'
-        ? service.ready.status.toUpperCase()
-        : 'OFFLINE';
+        ? `Signaling ${service.ready.status} · v${service.health.protocolVersion} · TURN ${service.ready.checks.turn}`
+        : `Signaling unreachable`;
+
+  const capItems = [
+    { label: 'HTTPS', ok: capabilities.secureContext },
+    { label: 'Camera', ok: capabilities.mediaDevices },
+    { label: 'WebRTC', ok: capabilities.webRtc },
+    { label: 'WASM', ok: capabilities.webAssembly },
+    { label: 'Workers', ok: capabilities.worker },
+  ];
 
   return (
     <>
       <header className="topbar">
-        <div className="topbar-inner">
-          <a
-            className="brand"
-            href="#top"
-            onClick={() => setMode('home')}
-          >
-            <span className="brand-mark">
-              <PixelTargetIcon size={16} />
-            </span>
+        <div className="topbar-pill">
+          <a className="brand" href="#top" onClick={() => setMode('home')}>
+            <HandoverLogo size={26} />
             <span>Handover</span>
           </a>
 
           {mode === 'home' && (
             <nav className="nav-links" aria-label="Primary">
-              <a href="#diagnostics">Diagnostics</a>
-              <a href="#pipeline">Architecture</a>
+              <a href="#experience">Overview</a>
+              <a href="#how">How it works</a>
               <a href="#privacy">Privacy</a>
             </nav>
           )}
 
           <button
             type="button"
-            className="badge-mono"
-            style={{ cursor: 'pointer' }}
+            className="nav-cta"
             onClick={() => setMode((m) => (m === 'home' ? 'session' : 'home'))}
           >
-            {mode === 'home' ? 'START HELP' : 'BACK TO OVERVIEW'}
+            <span>{mode === 'home' ? 'Start session' : 'Back home'}</span>
+            <PixelArrowIcon size={14} />
           </button>
         </div>
       </header>
@@ -114,15 +109,15 @@ export function App() {
             <img
               className="hero-media"
               src="/images/hero-panel.jpg"
-              alt="Minimal matte dark control panel with subtle coral and teal registration corner brackets"
+              alt="Matte dark hardware control panel lit with coral and teal corner registration brackets"
             />
+            <div className="hero-aura" aria-hidden="true" />
             <div className="hero-scrim" aria-hidden="true" />
 
             <div className="hero-content">
               <div>
                 <p className="eyebrow">
-                  <PixelArrowIcon size={14} />
-                  <Typewriter text="ANCHORED VISUAL GUIDANCE · V1" />
+                  <Typewriter text="REAL-TIME SPATIAL GUIDANCE" />
                 </p>
 
                 <h1 id="hero-heading" className="hero-title">
@@ -132,9 +127,9 @@ export function App() {
                 </h1>
 
                 <p className="hero-lead">
-                  A learner frames a printed control panel on a phone. A remote helper marks a
-                  numbered still. On-device computer vision keeps the arrow anchored over live video
-                  — and hides it instantly when alignment is lost.
+                  Frame a printed control panel on your phone. A remote helper marks a numbered
+                  still, and on-device vision keeps the arrow anchored over live video — hiding it
+                  instantly if alignment ever slips.
                 </p>
 
                 <div className="hero-actions">
@@ -146,159 +141,70 @@ export function App() {
                     <PixelCameraIcon size={16} />
                     <span>Start help session</span>
                   </button>
-                  <a className="btn btn-outline" href="#pipeline">
-                    <PixelTargetIcon size={16} />
-                    <span>How anchoring works</span>
+                  <a className="btn btn-outline" href="#how">
+                    <span>See how it flows</span>
+                    <PixelArrowIcon size={15} />
                   </a>
+                </div>
+
+                <div className="hero-live-row" aria-live="polite">
+                  <span
+                    className={`pulse-dot ${isReady || service.kind === 'loading' ? '' : 'pulse-dot--err'}`}
+                    aria-hidden="true"
+                  />
+                  <span>{liveLabel}</span>
                 </div>
               </div>
 
-              <aside className="hero-status-card" aria-label="Live signaling snapshot">
-                <p className="hero-status-kicker">Signaling Authority</p>
-                <p className="hero-status-title">
-                  {service.kind === 'ok'
-                    ? `Protocol v${service.health.protocolVersion}`
-                    : service.kind === 'loading'
-                      ? 'Connecting…'
-                      : 'Unreachable'}
-                </p>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: '#3f3f46' }}>
-                  {service.kind === 'ok'
-                    ? `Env: ${service.health.environment} · Rooms: ${service.ready.checks.roomsBinding}`
-                    : 'Checking /healthz and /readyz on this origin.'}
-                </p>
-                <div className="hero-status-metric">
-                  <span>
-                    <span
-                      className={
-                        service.kind === 'ok' && service.ready.status === 'ready'
-                          ? 'dot-live'
-                          : 'dot-err'
-                      }
-                      aria-hidden="true"
-                    />{' '}
-                    {serviceStatusText}
-                  </span>
-                  <span>
-                    {service.kind === 'ok' ? `TURN: ${service.ready.checks.turn}` : 'NO STREAM'}
-                  </span>
-                </div>
-              </aside>
+              <div className="hero-seal-wrap">
+                <RotatingSeal size={124} />
+                <span className="hero-seal-label">On-device CV</span>
+              </div>
             </div>
           </section>
 
-          <Marquee
-            ariaLabel="Handover principles"
-            text="ANCHOR · TRACK · POINT · HIDE ON LOSS · ZERO CLOUD AI · "
-          />
-
-          <section className="notice-band" aria-label="Build status">
-            <div className="notice-inner">
-              <PixelWarningIcon size={18} />
-              <p style={{ margin: 0 }}>
-                <strong>Active build (A0–A6):</strong> Contracts, SQLite room authority, OpenCV
-                WASM probe, WebRTC signaling E2E, <code>HVR1</code> still transfer, and revisioned
-                arrow drawing are wired. Opening the live session switches to a{' '}
-                <strong>static, calm workspace</strong> for accessibility. No sample sessions are
-                included.
-              </p>
+          <div className="marquee marquee--bordered" role="region" aria-label="Handover motion banner" style={{ borderBottom: 'none', paddingBottom: '0.25rem' }}>
+            <div className="marquee-track">
+              <span>POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
+              <span aria-hidden="true">POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
             </div>
-          </section>
+          </div>
+          <div className="marquee" aria-hidden="true" style={{ paddingTop: '0.3rem', paddingBottom: '1.1rem', borderBottom: '1px solid var(--kt-hairline)' }}>
+            <div className="marquee-track marquee-track--reverse">
+              <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>
+              <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>
+            </div>
+          </div>
 
-          <section id="diagnostics" className="section" aria-labelledby="diag-heading">
+          <section id="experience" className="section" aria-labelledby="exp-heading">
             <div className="section-header">
-              <h2 id="diag-heading" className="section-title">
-                <KineticWord text="Live system" />{' '}
-                <KineticWord text="checks." gradient />
-              </h2>
+              <div>
+                <p className="section-kicker">Built for real hands</p>
+                <h2 id="exp-heading" className="section-title">
+                  <KineticWord text="Guidance that" />{' '}
+                  <KineticWord text="holds still." gradient />
+                </h2>
+              </div>
               <p className="section-note">
-                Passive read-only feature detection and same-origin Worker probes. Camera and
-                microphone permissions are never requested automatically.
+                Live video carries context. A frozen still owns every coordinate. When tracking
+                drops, the arrow vanishes rather than pointing somewhere wrong.
               </p>
-            </div>
-
-            <div className="grid-2">
-              <article className="card" aria-labelledby="caps-heading">
-                <h3 id="caps-heading">
-                  <PixelCameraIcon size={18} />
-                  <span>Browser capabilities</span>
-                </h3>
-                <dl className="dl-list">
-                  <dt>Secure context</dt>
-                  <dd className={capabilities.secureContext ? 'status-ok' : 'status-err'}>
-                    {capabilities.secureContext
-                      ? 'Available'
-                      : 'Missing (HTTPS or localhost required)'}
-                  </dd>
-                  <dt>Camera API</dt>
-                  <dd className={capabilities.mediaDevices ? 'status-ok' : 'status-err'}>
-                    {capabilities.mediaDevices ? 'Available (not requested)' : 'Unavailable'}
-                  </dd>
-                  <dt>WebRTC</dt>
-                  <dd className={capabilities.webRtc ? 'status-ok' : 'status-err'}>
-                    {capabilities.webRtc ? 'Available' : 'Unavailable'}
-                  </dd>
-                  <dt>WebAssembly</dt>
-                  <dd className={capabilities.webAssembly ? 'status-ok' : 'status-err'}>
-                    {capabilities.webAssembly ? 'Available' : 'Unavailable'}
-                  </dd>
-                  <dt>Web Workers</dt>
-                  <dd className={capabilities.worker ? 'status-ok' : 'status-err'}>
-                    {capabilities.worker ? 'Available' : 'Unavailable'}
-                  </dd>
-                </dl>
-              </article>
-
-              <article className="card" aria-labelledby="service-heading">
-                <h3 id="service-heading">
-                  <PixelSignalIcon size={18} />
-                  <span>Signaling service status</span>
-                </h3>
-                {service.kind === 'loading' && (
-                  <p style={{ margin: '1rem 0 0', color: 'var(--kt-muted)' }}>
-                    Checking /healthz and /readyz…
-                  </p>
-                )}
-                {service.kind === 'error' && (
-                  <p className="status-err" role="alert" style={{ margin: '1rem 0 0' }}>
-                    Unreachable: {service.message}
-                  </p>
-                )}
-                {service.kind === 'ok' && (
-                  <dl className="dl-list">
-                    <dt>Process</dt>
-                    <dd className="status-ok">
-                      {service.health.status} ({service.health.environment}, v
-                      {service.health.protocolVersion})
-                    </dd>
-                    <dt>Readiness</dt>
-                    <dd className={service.ready.status === 'ready' ? 'status-ok' : 'status-err'}>
-                      {service.ready.status}
-                    </dd>
-                    <dt>Rooms binding</dt>
-                    <dd>{service.ready.checks.roomsBinding}</dd>
-                    <dt>TURN relay</dt>
-                    <dd>{service.ready.checks.turn}</dd>
-                    <dt>Tutorial library</dt>
-                    <dd>{service.ready.checks.library}</dd>
-                  </dl>
-                )}
-              </article>
             </div>
 
             <div className="feature-cards">
-              <div className="feature-art-card">
+              <article className="feature-art-card">
                 <img
                   className="feature-art-bg"
                   src="/images/ribbon-anchor.jpg"
-                  alt="Abstract folded coral-to-teal luminous light ribbons on a pure black background"
+                  alt="Abstract glowing coral-to-teal folded light ribbons flowing over pitch black"
                 />
                 <div className="feature-art-scrim" aria-hidden="true" />
                 <div className="feature-art-copy">
-                  <h3 className="feature-art-title">{'{}'} Open Live Session</h3>
+                  <span className="feature-art-tag">Peer-to-peer · Encrypted</span>
+                  <h3 className="feature-art-title">Launch a live session</h3>
                   <p className="feature-art-text">
-                    Create a single-use room, compare a three-word pairing phrase, capture a sharp
-                    reference still, and place revisioned guidance arrows over WebRTC.
+                    Pair two browsers with a single-use link and three-word phrase, capture a sharp
+                    still, and send revisioned guidance arrows over WebRTC.
                   </p>
                 </div>
                 <div className="feature-art-footer">
@@ -307,134 +213,159 @@ export function App() {
                     className="btn btn-accent"
                     onClick={() => setMode('session')}
                   >
-                    <span>Launch workspace</span>
+                    <span>Open workspace</span>
                     <PixelArrowIcon size={16} />
                   </button>
                 </div>
-              </div>
+              </article>
 
-              <div className="feature-art-card" style={{ background: '#161618' }}>
+              <article className="feature-art-card aura-card">
                 <div className="feature-art-copy">
-                  <h3 className="feature-art-title">&lt;&gt; On-Device Vision</h3>
+                  <span className="feature-art-tag">OpenCV.js WASM</span>
+                  <h3 className="feature-art-title">Runs locally in your browser</h3>
                   <p className="feature-art-text">
-                    Verified OpenCV.js 4.10.0 WASM worker probe: 8/8 exports, ORB + RANSAC
-                    homography, pyramidal LK flow, and explicit Emscripten memory cleanup.
+                    ORB matching, RANSAC homography, and pyramidal Lucas–Kanade flow run inside a
+                    dedicated Web Worker — zero frames ever leave for a cloud AI server.
                   </p>
                 </div>
                 <div className="feature-art-footer">
-                  <a className="btn btn-outline" href="#pipeline" aria-label="View architecture">
+                  <a className="btn btn-outline" href="#how" aria-label="Explore how it works">
+                    <span>Explore flow</span>
                     <PixelArrowIcon size={16} />
                   </a>
                 </div>
+              </article>
+            </div>
+
+            <div className="caps-strip" aria-label="Browser readiness">
+              <span className="caps-label">This browser</span>
+              <div className="caps-pills">
+                {capItems.map((item) => (
+                  <span
+                    key={item.label}
+                    className={`cap-pill ${item.ok ? 'cap-pill--ok' : 'cap-pill--miss'}`}
+                  >
+                    <span
+                      className={`cap-dot ${item.ok ? '' : 'cap-dot--miss'}`}
+                      aria-hidden="true"
+                    />
+                    {item.label}
+                  </span>
+                ))}
               </div>
             </div>
           </section>
 
-          <section id="pipeline" className="section pipeline" aria-labelledby="pipe-heading">
+          <section id="how" className="section" aria-labelledby="how-heading">
             <div className="section-header">
-              <h2 id="pipe-heading" className="section-title">
-                <KineticWord text="Four strict" />{' '}
-                <KineticWord text="boundaries." gradient />
-              </h2>
+              <div>
+                <p className="section-kicker">Architecture flow</p>
+                <h2 id="how-heading" className="section-title">
+                  <KineticWord text="Four quiet" />{' '}
+                  <KineticWord text="handshakes." gradient />
+                </h2>
+              </div>
               <p className="section-note">
-                Video shows what is happening. An immutable still defines coordinates. Local vision
-                tracks the plane. Cloud signaling never touches pixels.
+                Every stage has one clear owner so a dropped packet or shaky camera can never leave
+                a misleading mark on screen.
               </p>
             </div>
 
-            <div className="band-grid">
-              <div className="steps-stack">
-                <div className="step-band step-band--coral">
+            <div className="flow-grid">
+              <div className="flow-list">
+                <div className="flow-row">
+                  <span className="flow-num">01</span>
                   <div>
-                    <div className="step-num">01</div>
-                    <div className="step-label">ADMIT &amp; PAIR</div>
+                    <h3 className="flow-title">Admit &amp; pair</h3>
+                    <p className="flow-desc">
+                      Single-use link, host-only cookies, and three-word pairing confirmation.
+                    </p>
                   </div>
-                  <div className="step-meta">
-                    Durable Object
-                    <br />
-                    Single-use invite
-                  </div>
+                  <span className="flow-chip">Durable Object</span>
                 </div>
 
-                <div className="step-band step-band--paper">
+                <div className="flow-row">
+                  <span className="flow-num">02</span>
                   <div>
-                    <div className="step-num">02</div>
-                    <div className="step-label">CAPTURE STILL</div>
+                    <h3 className="flow-title">Freeze the frame</h3>
+                    <p className="flow-desc">
+                      One upright JPEG transferred in integrity-checked binary chunks.
+                    </p>
                   </div>
-                  <div className="step-meta">
-                    HVR1 chunks
-                    <br />
-                    SHA-256 verified
-                  </div>
+                  <span className="flow-chip">HVR1 · SHA-256</span>
                 </div>
 
-                <div className="step-band step-band--teal">
+                <div className="flow-row">
+                  <span className="flow-num">03</span>
                   <div>
-                    <div className="step-num">03</div>
-                    <div className="step-label">MARK &amp; SYNC</div>
+                    <h3 className="flow-title">Mark &amp; acknowledge</h3>
+                    <p className="flow-desc">
+                      Revisioned arrow actions validated strictly inside the chosen corners.
+                    </p>
                   </div>
-                  <div className="step-meta">
-                    guidance.v1
-                    <br />
-                    Revisioned ack
-                  </div>
+                  <span className="flow-chip">guidance.v1</span>
                 </div>
 
-                <div className="step-band step-band--dark">
+                <div className="flow-row">
+                  <span className="flow-num">04</span>
                   <div>
-                    <div className="step-num">04</div>
-                    <div className="step-label">TRACK OR HIDE</div>
+                    <h3 className="flow-title">Track or hide</h3>
+                    <p className="flow-desc">
+                      If confidence drops or frames stall, the overlay clears itself immediately.
+                    </p>
                   </div>
-                  <div className="step-meta">
-                    OpenCV WASM
-                    <br />
-                    180 ms watchdog
-                  </div>
+                  <span className="flow-chip">180 ms guard</span>
                 </div>
               </div>
 
-              <figure className="diagram-frame" style={{ margin: 0, background: '#0a0a0c' }}>
+              <figure className="sculpture-frame float-gentle" style={{ margin: 0 }}>
                 <img
                   src="/images/sculpture-hand.jpg"
-                  alt="Classical white marble hand with coral and teal rim lighting pointing toward a single glowing anchor point on pure black"
+                  alt="Classical white marble hand with coral and teal rim lighting pointing toward a glowing geometric anchor point"
                 />
-                <figcaption className="diagram-caption">
-                  <PixelCheckIcon size={13} /> One gesture, one exact coordinate frame. Doubtful or
-                  lost alignment hides the arrow immediately.
+                <figcaption className="sculpture-caption">
+                  One gesture, one exact coordinate frame — calm and unmistakable.
                 </figcaption>
               </figure>
             </div>
           </section>
 
+          <FlowWave fill="#FFFFFF" />
+
           <section id="privacy" className="paper-section" aria-labelledby="privacy-heading">
             <div className="paper-inner">
               <div className="stats-strip">
                 <div>
-                  <p className="stat-kicker">Reference Max</p>
+                  <p className="stat-kicker">Reference max</p>
                   <p className="stat-value">1280 px</p>
                 </div>
                 <div>
-                  <p className="stat-kicker">Payload Cap</p>
+                  <p className="stat-kicker">Payload cap</p>
                   <p className="stat-value">1 MiB</p>
                 </div>
                 <div>
-                  <p className="stat-kicker">Watchdog</p>
+                  <p className="stat-kicker">Stale cutoff</p>
                   <p className="stat-value">180 ms</p>
                 </div>
                 <div>
-                  <p className="stat-kicker">Default Recording</p>
+                  <p className="stat-kicker">Recorded</p>
                   <p className="stat-value">0 s</p>
                 </div>
               </div>
 
-              <h2 id="privacy-heading" className="section-title" style={{ marginBottom: '1rem' }}>
-                <PixelShieldIcon size={28} /> Privacy defaults
+              <h2
+                id="privacy-heading"
+                className="section-title"
+                style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}
+              >
+                <PixelShieldIcon size={30} />
+                <span>Private by default.</span>
               </h2>
               <p className="privacy-copy">
-                Camera and microphone permissions are never requested until you explicitly start or
-                join a session. Nothing is recorded by default, and live video never passes through
-                the signaling service. Room membership credentials live in host-only HTTP-only
-                cookies and expire automatically.
+                Camera and microphone access wait for your explicit tap. Nothing is recorded by
+                default, video stays peer-to-peer, and room credentials expire automatically after
+                your session ends. Active camera and drawing screens stay static and focused for
+                accessibility.
               </p>
             </div>
           </section>
@@ -443,10 +374,11 @@ export function App() {
 
       <footer className="footer">
         <div className="footer-inner">
-          <span>
-            <PixelLockIcon size={13} /> HANDOVER · PROTOCOL V1 · NO EXTERNAL CDN
+          <span className="footer-brand">
+            <HandoverLogo size={20} />
+            <span>Handover</span>
           </span>
-          <span>REDUCED MOTION &amp; WCAG AA RESPECTED</span>
+          <span>No external CDNs · Reduced motion &amp; WCAG AA respected</span>
         </div>
       </footer>
     </>
