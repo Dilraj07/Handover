@@ -233,6 +233,13 @@ export function App() {
               </article>
 
               <article className="feature-art-card aura-card">
+                <img
+                  className="feature-art-bg feature-art-bg--spiral"
+                  src="/images/spiral-sculpture.png"
+                  alt=""
+                  aria-hidden="true"
+                />
+                <div className="feature-art-scrim feature-art-scrim--spiral" aria-hidden="true" />
                 <div className="feature-art-copy">
                   <h3 className="feature-art-title">Runs locally in your browser</h3>
                   <p className="feature-art-text">
@@ -322,13 +329,6 @@ export function App() {
               <p className="flow-stack-caption" aria-live="polite">
                 {FLOW_CAPTIONS[activeStep]}
               </p>
-            </div>
-
-            <div className="spiral-crown" aria-hidden="true">
-              <img
-                src="/images/spiral-sculpture.png"
-                alt=""
-              />
             </div>
           </section>
 

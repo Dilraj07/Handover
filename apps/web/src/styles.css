@@ -670,17 +670,33 @@ img {
 }
 
 .aura-card {
-  background:
-    radial-gradient(circle at 84% 86%, rgba(78, 205, 196, 0.2), transparent 55%),
-    radial-gradient(circle at 18% 12%, rgba(255, 107, 107, 0.14), transparent 48%),
-    #111114;
+  background: #0d0d10;
 }
 
-/* --- Centered Architecture Stack + Rising Spiral Centerpiece --- */
+.feature-art-bg--spiral {
+  object-position: 100% 60%;
+  transform: scale(1.22) translateX(14%);
+  opacity: 0.42;
+  transition: transform 600ms var(--ease-out), opacity 400ms ease;
+}
+
+.feature-art-scrim--spiral {
+  background:
+    linear-gradient(105deg, rgba(13, 13, 16, 0.96) 0%, rgba(13, 13, 16, 0.78) 46%, rgba(13, 13, 16, 0.25) 100%),
+    radial-gradient(circle at 86% 78%, rgba(78, 205, 196, 0.14), transparent 58%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .aura-card:hover .feature-art-bg--spiral {
+    transform: scale(1.28) translateX(12%) rotate(4deg);
+    opacity: 0.56;
+  }
+}
+
+/* --- Centered Architecture Stack --- */
 
 .section--how {
-  padding-bottom: 0;
-  overflow: hidden;
+  padding-bottom: 5.5rem;
 }
 
 .section-header--centered {
@@ -706,29 +722,6 @@ img {
   font-size: 0.9rem;
   color: var(--kt-muted);
   max-width: 40rem;
-}
-
-.spiral-crown {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  margin: 3.5rem auto 0;
-  width: 100%;
-  max-width: 48rem;
-  height: clamp(19rem, 32vw, 27rem);
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.spiral-crown img {
-  width: clamp(28rem, 50vw, 43rem);
-  max-width: none;
-  height: auto;
-  object-fit: contain;
-  object-position: top center;
-  transform: translateY(0.5rem);
-  filter: drop-shadow(0 -12px 42px rgba(0, 0, 0, 0.45));
 }
 
 .flow-list {
@@ -1156,8 +1149,7 @@ img {
   z-index: 2;
   width: 100%;
   line-height: 0;
-  background: transparent;
-  margin-top: clamp(-4.5rem, -6.5vw, -3.5rem);
+  background: var(--kt-ink);
   margin-bottom: -1px;
 }
 
