@@ -60,11 +60,23 @@ describe('signal Worker routing and health endpoints', () => {
 
   it('never swallows unknown /api/v1/* routes into SPA assets', async () => {
     const assetsFetch = vi.fn(async () => new Response('<html>SPA</html>', { status: 200 }));
+    const stubRooms = {} as unknown as NonNullable<SignalEnv['ROOMS']>;
     const res = await handleRequest(
       new Request('http://127.0.0.1:8787/api/v1/rooms/unknown'),
-      makeEnv({ ASSETS: { fetch: assetsFetch } as unknown as Fetcher }),
+      makeEnv({ ASSETS: { fetch: assetsFetch } as unknown as Fetcher, ROOMS: stubRooms }),
     );
     expect(res.status).toBe(404);
+    expect(assetsFetch).not.toHaveBeenCalled();
+    expect(res.headers.get('Content-Type')).toContain('application/json');
+  });
+
+  it('returns 503 JSON on /api/v1/* when ROOMS binding is absent', async () => {
+    const assetsFetch = vi.fn(async () => new Response('<html>SPA</html>', { status: 200 }));
+    const res = await handleRequest(
+      new Request('http://127.0.0.1:8787/api/v1/rooms'),
+      makeEnv({ ASSETS: { fetch: assetsFetch } as unknown as Fetcher }),
+    );
+    expect(res.status).toBe(503);
     expect(assetsFetch).not.toHaveBeenCalled();
     expect(res.headers.get('Content-Type')).toContain('application/json');
   });

@@ -1,10 +1,14 @@
 import {
+  CreateRoomRequestSchema,
   ErrorEnvelopeSchema,
   HealthzResponseSchema,
   ReadyzResponseSchema,
+  RoomIdSchema,
   parseAppConfig,
   type ErrorCode,
 } from '@handover/contracts';
+import { DEFAULT_RATE_LIMITS, TokenBucketLimiter } from '../limits/index.js';
+import { constantTimeEqual, randomHex } from '../room/crypto.js';
 import { Room } from '../room/Room.js';
 
 export { Room };
@@ -22,6 +26,15 @@ export interface SignalEnv {
   TURN_ISSUER_URL?: string;
   TURN_API_TOKEN?: string;
 }
+
+const createLimiter = new TokenBucketLimiter(
+  DEFAULT_RATE_LIMITS.createPerMinute,
+  DEFAULT_RATE_LIMITS.createPerMinute / 60,
+);
+const joinLimiter = new TokenBucketLimiter(
+  DEFAULT_RATE_LIMITS.joinAttemptsPerMinute,
+  DEFAULT_RATE_LIMITS.joinAttemptsPerMinute / 60,
+);
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -49,21 +62,22 @@ function withHeaders(response: Response, extra?: Record<string, string>): Respon
   });
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
+function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return withHeaders(
     new Response(JSON.stringify(body), {
       status,
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
     }),
+    extraHeaders,
   );
 }
 
-function errorResponse(code: ErrorCode, status: number, retryable: boolean): Response {
+function errorResponse(code: ErrorCode, status: number, retryable: boolean, extraHeaders?: Record<string, string>): Response {
   const requestId = crypto.randomUUID();
   const payload = ErrorEnvelopeSchema.parse({
     error: { code, retryable, requestId },
   });
-  return jsonResponse(payload, status);
+  return jsonResponse(payload, status, extraHeaders);
 }
 
 function safeParseConfig(env: SignalEnv) {
@@ -82,9 +96,21 @@ function safeParseConfig(env: SignalEnv) {
   }
 }
 
+function isExactOrigin(request: Request, expectedOrigin: string): boolean {
+  const origin = request.headers.get('Origin');
+  return origin !== null && origin === expectedOrigin;
+}
+
+function rateLimitKey(request: Request, scope: string): string {
+  // Coarse ephemeral bucket key; never persisted to DB or logged.
+  const client = request.headers.get('CF-Connecting-IP') ?? 'local';
+  return `${scope}:${client}`;
+}
+
 export async function handleRequest(request: Request, env: SignalEnv): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  const method = request.method.toUpperCase();
 
   if (path === '/healthz') {
     const config = safeParseConfig(env);
@@ -130,12 +156,172 @@ export async function handleRequest(request: Request, env: SignalEnv): Promise<R
 
   // Always handle /api/* in the Worker so SPA routing never swallows API errors.
   if (path === '/api' || path.startsWith('/api/')) {
+    const config = safeParseConfig(env);
+    if (!config || !env.ROOMS) {
+      return errorResponse('DEPENDENCY_UNAVAILABLE', 503, true);
+    }
+
+    const secureCookie = config.APP_ORIGIN.startsWith('https://');
+
+    // POST /api/v1/rooms
+    if (path === '/api/v1/rooms' && method === 'POST') {
+      if (!isExactOrigin(request, config.APP_ORIGIN)) {
+        return errorResponse('FORBIDDEN', 403, false);
+      }
+      const limit = createLimiter.consume(rateLimitKey(request, 'create'));
+      if (!limit.allowed) {
+        return errorResponse('RATE_LIMITED', 429, true, { 'Retry-After': String(limit.retryAfterSec) });
+      }
+      const raw = await request.text();
+      let json: unknown;
+      try {
+        json = JSON.parse(raw);
+      } catch {
+        return errorResponse('BAD_REQUEST', 400, false);
+      }
+      if (!CreateRoomRequestSchema.safeParse(json).success) {
+        return errorResponse('BAD_REQUEST', 400, false);
+      }
+
+      const roomId = randomHex(16);
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(roomId));
+      const doRes = await stub.fetch('https://internal/internal/create', {
+        method: 'POST',
+        headers: {
+          'X-Room-Id': roomId,
+          'X-Invite-TTL-Sec': String(config.INVITE_TTL_SEC),
+          'X-Room-TTL-Sec': String(config.ROOM_TTL_SEC),
+          'X-Secure-Cookie': String(secureCookie),
+        },
+      });
+      return withHeaders(doRes);
+    }
+
+    // /api/v1/rooms/{id}[/{action}]
+    const roomMatch = /^\/api\/v1\/rooms\/([^/]+)(?:\/([^/]+))?$/.exec(path);
+    if (roomMatch) {
+      const roomId = roomMatch[1] as string;
+      const action = roomMatch[2];
+      if (!RoomIdSchema.safeParse(roomId).success) {
+        return errorResponse('NOT_FOUND', 404, false);
+      }
+
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(roomId));
+      const cookie = request.headers.get('Cookie') ?? '';
+      const csrf = request.headers.get('X-CSRF') ?? '';
+
+      if (!action && method === 'GET') {
+        const doRes = await stub.fetch('https://internal/internal/state', {
+          method: 'GET',
+          headers: { Cookie: cookie },
+        });
+        return withHeaders(doRes);
+      }
+
+      if (!action && method === 'DELETE') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const doRes = await stub.fetch('https://internal/internal/delete', {
+          method: 'DELETE',
+          headers: { Cookie: cookie, 'X-CSRF': csrf },
+        });
+        return withHeaders(doRes);
+      }
+
+      if (action === 'redeem' && method === 'POST') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const limit = joinLimiter.consume(rateLimitKey(request, `redeem:${roomId}`));
+        if (!limit.allowed) {
+          return errorResponse('RATE_LIMITED', 429, true, { 'Retry-After': String(limit.retryAfterSec) });
+        }
+        const bodyText = await request.text();
+        const doRes = await stub.fetch('https://internal/internal/redeem', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Secure-Cookie': String(secureCookie),
+          },
+          body: bodyText,
+        });
+        return withHeaders(doRes);
+      }
+
+      if (action === 'decision' && method === 'POST') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const bodyText = await request.text();
+        const doRes = await stub.fetch('https://internal/internal/decision', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Cookie: cookie,
+            'X-CSRF': csrf,
+          },
+          body: bodyText,
+        });
+        return withHeaders(doRes);
+      }
+
+      if (action === 'invite' && method === 'POST') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const doRes = await stub.fetch('https://internal/internal/invite', {
+          method: 'POST',
+          headers: {
+            Cookie: cookie,
+            'X-CSRF': csrf,
+            'X-Invite-TTL-Sec': String(config.INVITE_TTL_SEC),
+          },
+        });
+        return withHeaders(doRes);
+      }
+
+      if (action === 'turn' && method === 'POST') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const stateRes = await stub.fetch('https://internal/internal/state', {
+          method: 'GET',
+          headers: { Cookie: cookie },
+        });
+        if (!stateRes.ok) {
+          return withHeaders(stateRes);
+        }
+        const stateData = (await stateRes.json()) as { role: string; csrf: string };
+        if (stateData.role === 'pending' || !constantTimeEqual(csrf, stateData.csrf)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        if (!env.TURN_ISSUER_URL || !env.TURN_API_TOKEN) {
+          return errorResponse('DEPENDENCY_UNAVAILABLE', 503, false);
+        }
+        // Authorized TURN issuer integration lands once relay provider is selected (ticket A5/M1 network-ready).
+        return errorResponse('DEPENDENCY_UNAVAILABLE', 503, false);
+      }
+
+      if (action === 'socket' && method === 'GET') {
+        if (!isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const upgradeHeaders = new Headers(request.headers);
+        return stub.fetch(
+          new Request('https://internal/internal/socket', {
+            method: 'GET',
+            headers: upgradeHeaders,
+          }),
+        );
+      }
+    }
+
     return errorResponse('NOT_FOUND', 404, false);
   }
 
   if (env.ASSETS) {
     const assetRes = await env.ASSETS.fetch(request);
-    // Keep immutable caching for hashed JS/CSS/WASM assets, no-store on HTML.
     const contentType = assetRes.headers.get('content-type') ?? '';
     if (contentType.includes('text/html')) {
       return withHeaders(assetRes);

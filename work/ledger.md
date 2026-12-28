@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0 (`7a743dd`) and A3 verified locally; A1, A2, and A4 unblocked
+- **Current milestone status:** A0 (`7a743dd`), A3 (`aef489d`), and A4 verified locally; A1 and A2 unblocked next
 
 ## Ticket Queue
 
@@ -19,7 +19,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A1 | Vision | A0 | `unstarted` | Load actual WASM offline in worker. Process a real planar photo pair, invert transforms and measure known corners. Prove features listed in `07-tracking.md` exist. Log frame timing and memory. |
 | A2 | Media | A0 | `unstarted` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. |
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
-| A4 | Rooms | A3 | `unstarted` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
+| A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `unstarted` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. |
 | A6 | Client | A1, A3, A5 | `unstarted` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. |
 | A7 | Vision | A1, A6 | `unstarted` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. |
@@ -88,4 +88,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A3/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: N/A (contract unit + local smoke checks).
 Remaining privacy, performance or platform risks: Point-in-polygon check on draw.put waits for active ref state (A6). Any change to v1 protocol requires an ADR.
 Status and next unblocked action: verified (local). Next unblocked tickets: A4 (Worker + SQLite Room Durable Object), A1 (OpenCV.js WASM probe), and A2 (camera & WebRTC loopback).
+```
+
+```text
+Ticket / owner / date: A4 / Rooms / 2026-12-28
+Base revision / change identifier / artifact digest: aef489d (main) / apps/signal dry-run 826.49 KiB (gzip 131.65 KiB), apps/web dist 3 files 328608 B
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, npm 11.5.2, Wrangler 4.172.1 (no new dependencies added)
+Reproduced failure or acceptance test: R01 (no SDP before approval, reject revokes cookie & invite), R02 (20 concurrent redemptions -> 1 winner, 19x 409), R03 (missing cookie 401, bad CSRF 403, helper role blocked 403, no inviteSecret leak), R04 (bad Origin 403, unknown room 404, 65 KiB WS frame closed 1009), R05 (cross-room isolation and independent teardown).
+Implementation and trade-off: Implemented apps/signal/src/room/{crypto.ts,Room.ts}, apps/signal/src/limits/index.ts, and full /api/v1/rooms* routing in apps/signal/src/entry/index.ts using SQLite DO storage and WebSocket Hibernation API attachments (no in-memory socket map). POST /turn fails closed with 503 until a TURN provider is configured.
+Commands run, exit codes, passed/failed/skipped counts: npm run verify (0: lint 0 errors, typecheck 5/5 workspaces, contracts:check 11/11 match, vitest 10/10 files & 35/35 tests passed, build passed, test:rooms baseline + R01–R05 passed against real local Wrangler, test:release 3/3 files passed).
+Real devices, network, server profile, browser and OS: Local Windows desktop only; Wrangler local mode (Profile A).
+Sanitized output paths and reproducible inputs: work/evidence/A4/2026-12-28/summary.md
+Threshold, observed value, sample size, rejected samples and why: R02 concurrent race: 20/20 requests completed, 1x 201 winner, 19x 409 conflicts.
+Remaining privacy, performance or platform risks: TURN unconfigured (direct-only); accelerated clock/eviction alarm test not yet exercised in CI; Secure cookie omitted only when APP_ORIGIN is http:// (local dev).
+Status and next unblocked action: verified (local). Next unblocked tickets: A1 (OpenCV.js WASM probe) and A2 (camera & WebRTC loopback), which together unlock A5/A6.
 ```

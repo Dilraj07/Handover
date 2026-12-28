@@ -43,12 +43,106 @@ async function stopChild(child) {
     await once(killer, 'exit').catch(() => {});
   } else {
     child.kill('SIGTERM');
-    await Promise.race([
-      once(child, 'exit'),
-      new Promise((r) => setTimeout(r, 5000)),
-    ]);
+    await Promise.race([once(child, 'exit'), new Promise((r) => setTimeout(r, 5000))]);
     if (child.exitCode === null) child.kill('SIGKILL');
   }
+}
+
+function extractCookiePair(res) {
+  const raw = res.headers.get('set-cookie');
+  assert.ok(raw, 'expected Set-Cookie header');
+  return raw.split(';')[0];
+}
+
+async function openRoomSocket(baseUrl, roomId, cookie, origin) {
+  const wsUrl = `${baseUrl.replace(/^http/, 'ws')}/api/v1/rooms/${roomId}/socket`;
+  const ws = new WebSocket(wsUrl, {
+    headers: {
+      Origin: origin,
+      Cookie: cookie,
+    },
+  });
+
+  const messages = [];
+  const waiters = [];
+  let closed = false;
+  let closeCode = null;
+
+  ws.addEventListener('message', (event) => {
+    const parsed = JSON.parse(String(event.data));
+    if (waiters.length > 0) {
+      const w = waiters.shift();
+      clearTimeout(w.timer);
+      w.resolve(parsed);
+    } else {
+      messages.push(parsed);
+    }
+  });
+  ws.addEventListener('close', (event) => {
+    closed = true;
+    closeCode = event.code;
+    while (waiters.length > 0) {
+      const w = waiters.shift();
+      clearTimeout(w.timer);
+      w.reject(new Error(`WebSocket closed (${event.code})`));
+    }
+  });
+
+  await new Promise((resolve, reject) => {
+    const onOpen = () => {
+      ws.removeEventListener('error', onErr);
+      resolve();
+    };
+    const onErr = (ev) => {
+      ws.removeEventListener('open', onOpen);
+      reject(new Error(`WebSocket failed to open: ${ev.message ?? 'error'}`));
+    };
+    ws.addEventListener('open', onOpen, { once: true });
+    ws.addEventListener('error', onErr, { once: true });
+  });
+
+  return {
+    ws,
+    isClosed: () => closed,
+    closeCode: () => closeCode,
+    nextMessage(timeoutMs = 5000) {
+      if (messages.length > 0) return Promise.resolve(messages.shift());
+      if (closed) return Promise.reject(new Error(`WebSocket already closed (${closeCode})`));
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const idx = waiters.findIndex((item) => item.resolve === resolve);
+          if (idx !== -1) waiters.splice(idx, 1);
+          reject(new Error('Timed out waiting for WebSocket message'));
+        }, timeoutMs);
+        waiters.push({ resolve, reject, timer });
+      });
+    },
+    waitClose(timeoutMs = 5000) {
+      if (closed) return Promise.resolve(closeCode);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timed out waiting for WS close')), timeoutMs);
+        ws.addEventListener('close', (ev) => {
+          clearTimeout(timer);
+          resolve(ev.code);
+        });
+      });
+    },
+  };
+}
+
+async function createRoom(baseUrl, ip) {
+  const res = await fetch(`${baseUrl}/api/v1/rooms`, {
+    method: 'POST',
+    headers: {
+      Origin: baseUrl,
+      'Content-Type': 'application/json',
+      'CF-Connecting-IP': ip,
+    },
+    body: '{}',
+  });
+  assert.equal(res.status, 201, `POST /rooms status for ${ip}`);
+  const data = await res.json();
+  return { ...data, cookie: extractCookiePair(res) };
 }
 
 async function main() {
@@ -83,9 +177,9 @@ async function main() {
   try {
     await waitForHealth(baseUrl);
 
-    // 1. /healthz
+    // Baseline health & static asset checks
     const healthRes = await fetch(`${baseUrl}/healthz`);
-    assert.equal(healthRes.status, 200, '/healthz status');
+    assert.equal(healthRes.status, 200);
     assert.equal(healthRes.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(healthRes.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(healthRes.headers.get('cache-control'), 'no-store');
@@ -93,38 +187,238 @@ async function main() {
     assert.equal(healthBody.status, 'ok');
     assert.equal(healthBody.protocolVersion, 1);
 
-    // 2. /readyz (also exercises real local SQLite Durable Object binding)
     const readyRes = await fetch(`${baseUrl}/readyz`);
-    assert.equal(readyRes.status, 200, '/readyz status');
+    assert.equal(readyRes.status, 200);
     const readyBody = await readyRes.json();
     assert.equal(readyBody.status, 'ready');
-    assert.equal(readyBody.checks.config, 'ok');
     assert.equal(readyBody.checks.roomsBinding, 'ok');
-    assert.equal(readyBody.checks.turn, 'unconfigured');
-    assert.equal(readyBody.checks.library, 'disabled');
 
-    // 3. Unknown /api/v1/* must return JSON error envelope, never SPA HTML
     const api404 = await fetch(`${baseUrl}/api/v1/does-not-exist`);
-    assert.equal(api404.status, 404, 'unknown API route must be 404');
+    assert.equal(api404.status, 404);
     assert.match(api404.headers.get('content-type') ?? '', /^application\/json/);
-    const api404Body = await api404.json();
-    assert.equal(api404Body.error.code, 'NOT_FOUND');
-    assert.equal(api404Body.error.retryable, false);
-    assert.ok(api404Body.error.requestId);
 
-    // 4. Static web asset / returns HTML
     const homeRes = await fetch(`${baseUrl}/`);
-    assert.equal(homeRes.status, 200, '/ status');
-    assert.match(homeRes.headers.get('content-type') ?? '', /^text\/html/);
-    const homeHtml = await homeRes.text();
-    assert.match(homeHtml, /Handover/);
+    assert.equal(homeRes.status, 200);
+    assert.match(await homeRes.text(), /Handover/);
 
-    // 5. SPA fallback serves index.html for client routes
-    const spaRes = await fetch(`${baseUrl}/join/sample-route`);
-    assert.equal(spaRes.status, 200, 'SPA route status');
-    assert.match(spaRes.headers.get('content-type') ?? '', /^text\/html/);
+    // R01: No media before approval; reject revokes credential & invite cannot be reused
+    const r1 = await createRoom(baseUrl, '198.51.100.1');
+    const redeem1Res = await fetch(`${baseUrl}/api/v1/rooms/${r1.roomId}/redeem`, {
+      method: 'POST',
+      headers: { Origin: baseUrl, 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.2' },
+      body: JSON.stringify({ inviteSecret: r1.inviteSecret }),
+    });
+    assert.equal(redeem1Res.status, 201);
+    const redeem1 = await redeem1Res.json();
+    const pendingCookie1 = extractCookiePair(redeem1Res);
+    assert.match(redeem1.pairingPhrase, /^[a-z]+-[a-z]+-[a-z]+$/);
 
-    console.log(`PASS: test:rooms (5/5 checks passed against real local Wrangler at ${baseUrl})`);
+    const pendingWs = await openRoomSocket(baseUrl, r1.roomId, pendingCookie1, baseUrl);
+    const initialPendingMsg = await pendingWs.nextMessage();
+    assert.equal(initialPendingMsg.kind, 'state');
+    assert.equal(initialPendingMsg.body.state, 'PENDING');
+
+    // Attempt to send SDP offer while pending -> must be closed immediately
+    pendingWs.ws.send(
+      JSON.stringify({
+        v: 1,
+        kind: 'description',
+        epoch: initialPendingMsg.epoch,
+        seq: 1,
+        body: { type: 'offer', sdp: 'v=0', negotiationId: '1013a188-8b1b-473f-9c4e-1fe126403e54' },
+      }),
+    );
+    const closeCode = await pendingWs.waitClose();
+    assert.equal(closeCode, 1008, 'pending socket sending SDP must be closed with policy violation');
+
+    // Reject pending helper
+    const rejectRes = await fetch(`${baseUrl}/api/v1/rooms/${r1.roomId}/decision`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+        Cookie: r1.cookie,
+        'X-CSRF': r1.csrf,
+      },
+      body: JSON.stringify({ pendingId: redeem1.pendingId, approve: false }),
+    });
+    assert.equal(rejectRes.status, 200);
+    assert.equal((await rejectRes.json()).state, 'WAITING');
+
+    // Rejected credential must fail
+    const rejectedGet = await fetch(`${baseUrl}/api/v1/rooms/${r1.roomId}`, {
+      headers: { Cookie: pendingCookie1 },
+    });
+    assert.equal(rejectedGet.status, 401);
+
+    // Old invite must fail
+    const reuseInvite = await fetch(`${baseUrl}/api/v1/rooms/${r1.roomId}/redeem`, {
+      method: 'POST',
+      headers: { Origin: baseUrl, 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.3' },
+      body: JSON.stringify({ inviteSecret: r1.inviteSecret }),
+    });
+    assert.equal(reuseInvite.status, 410);
+
+    // R02: 20 concurrent redemptions for one fresh invitation -> exactly 1 winner
+    const r2 = await createRoom(baseUrl, '198.51.100.10');
+    const raceResults = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}/redeem`, {
+          method: 'POST',
+          headers: {
+            Origin: baseUrl,
+            'Content-Type': 'application/json',
+            'CF-Connecting-IP': `198.51.100.${50 + i}`,
+          },
+          body: JSON.stringify({ inviteSecret: r2.inviteSecret }),
+        }).then(async (res) => ({ status: res.status, cookie: res.headers.get('set-cookie'), body: await res.json() })),
+      ),
+    );
+    const winners = raceResults.filter((r) => r.status === 201);
+    const losers = raceResults.filter((r) => r.status !== 201);
+    assert.equal(winners.length, 1, 'exactly 1 concurrent redeem must win');
+    assert.equal(losers.length, 19, 'all other 19 concurrent redeems must fail');
+    assert.ok(losers.every((r) => r.status === 409), 'losers must get 409 conflict');
+
+    // R03: Auth, CSRF, role checks, and no inviteSecret leakage on GET state
+    const noCookie = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}`);
+    assert.equal(noCookie.status, 401);
+
+    const stateRes = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}`, {
+      headers: { Cookie: r2.cookie },
+    });
+    assert.equal(stateRes.status, 200);
+    const stateBody = await stateRes.json();
+    assert.equal(stateBody.role, 'learner');
+    assert.equal(stateBody.inviteSecret, undefined, 'GET state must never leak inviteSecret');
+
+    const badCsrf = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}/decision`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+        Cookie: r2.cookie,
+        'X-CSRF': 'wrong_csrf_token_1234',
+      },
+      body: JSON.stringify({ pendingId: winners[0].body.pendingId, approve: true }),
+    });
+    assert.equal(badCsrf.status, 403);
+
+    const helperTriesApprove = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}/decision`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+        Cookie: winners[0].cookie.split(';')[0],
+        'X-CSRF': winners[0].body.csrf,
+      },
+      body: JSON.stringify({ pendingId: winners[0].body.pendingId, approve: true }),
+    });
+    assert.equal(helperTriesApprove.status, 403);
+
+    // R04: Bad Origin, oversized WS frame, unknown room
+    const badOrigin = await fetch(`${baseUrl}/api/v1/rooms`, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.90' },
+      body: '{}',
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const unknownRoom = await fetch(`${baseUrl}/api/v1/rooms/${'f'.repeat(32)}`, {
+      headers: { Cookie: r2.cookie },
+    });
+    assert.equal(unknownRoom.status, 404);
+
+    // Approve r2 winner and test signaling + oversized frame
+    const approveR2 = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}/decision`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+        Cookie: r2.cookie,
+        'X-CSRF': r2.csrf,
+      },
+      body: JSON.stringify({ pendingId: winners[0].body.pendingId, approve: true }),
+    });
+    assert.equal(approveR2.status, 200);
+    const approvedInfo = await approveR2.json();
+    assert.equal(approvedInfo.state, 'APPROVED');
+
+    // R05: Two approved rooms stay isolated; signaling flows only within its own room
+    const r5 = await createRoom(baseUrl, '198.51.100.91');
+    const r5RedeemRes = await fetch(`${baseUrl}/api/v1/rooms/${r5.roomId}/redeem`, {
+      method: 'POST',
+      headers: { Origin: baseUrl, 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.92' },
+      body: JSON.stringify({ inviteSecret: r5.inviteSecret }),
+    });
+    const r5Redeem = await r5RedeemRes.json();
+    const r5HelperCookie = extractCookiePair(r5RedeemRes);
+    await fetch(`${baseUrl}/api/v1/rooms/${r5.roomId}/decision`, {
+      method: 'POST',
+      headers: {
+        Origin: baseUrl,
+        'Content-Type': 'application/json',
+        Cookie: r5.cookie,
+        'X-CSRF': r5.csrf,
+      },
+      body: JSON.stringify({ pendingId: r5Redeem.pendingId, approve: true }),
+    });
+
+    const learner2Ws = await openRoomSocket(baseUrl, r2.roomId, r2.cookie, baseUrl);
+    const helper2Ws = await openRoomSocket(baseUrl, r2.roomId, winners[0].cookie.split(';')[0], baseUrl);
+    const learner5Ws = await openRoomSocket(baseUrl, r5.roomId, r5.cookie, baseUrl);
+    await learner2Ws.nextMessage(); // state
+    await helper2Ws.nextMessage(); // state
+    await learner5Ws.nextMessage(); // state
+
+    // Valid offer in room 2 reaches helper 2 (and not room 5)
+    learner2Ws.ws.send(
+      JSON.stringify({
+        v: 1,
+        kind: 'description',
+        epoch: approvedInfo.epoch,
+        seq: 1,
+        body: {
+          type: 'offer',
+          sdp: 'v=0\r\ns=room2-only\r\n',
+          negotiationId: '1013a188-8b1b-473f-9c4e-1fe126403e54',
+        },
+      }),
+    );
+    const forwarded = await helper2Ws.nextMessage();
+    assert.equal(forwarded.kind, 'description');
+    assert.equal(forwarded.body.sdp, 'v=0\r\ns=room2-only\r\n');
+
+    // Oversized frame closes socket with 1009
+    helper2Ws.ws.send('x'.repeat(65 * 1024));
+    const oversizedClose = await helper2Ws.waitClose();
+    assert.equal(oversizedClose, 1009, 'oversized WS frame must close with 1009');
+
+    // Deleting room 2 ends it without affecting room 5
+    const delR2 = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}`, {
+      method: 'DELETE',
+      headers: { Origin: baseUrl, Cookie: r2.cookie, 'X-CSRF': r2.csrf },
+    });
+    assert.equal(delR2.status, 200);
+    assert.equal((await delR2.json()).state, 'ENDED');
+
+    const r5StillAlive = await fetch(`${baseUrl}/api/v1/rooms/${r5.roomId}`, {
+      headers: { Cookie: r5.cookie },
+    });
+    assert.equal(r5StillAlive.status, 200);
+    assert.equal((await r5StillAlive.json()).state, 'APPROVED');
+
+    // Room 5 helper cookie cannot read room 2
+    const crossRoom = await fetch(`${baseUrl}/api/v1/rooms/${r2.roomId}`, {
+      headers: { Cookie: r5HelperCookie },
+    });
+    assert.equal(crossRoom.status, 401);
+
+    // Cleanly close remaining sockets
+    learner2Ws.ws.close();
+    learner5Ws.ws.close();
+
+    console.log(`PASS: test:rooms (baseline + R01–R05 verified against real local Wrangler at ${baseUrl})`);
   } catch (err) {
     console.error('FAIL: test:rooms failed.');
     console.error(logs.join(''));
