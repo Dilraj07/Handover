@@ -1433,13 +1433,29 @@ img {
   margin-bottom: 1.15rem;
 }
 
-.workspace-video {
+.workspace-video-stage {
+  position: relative;
   width: 100%;
-  max-height: 60vh;
   background: #0a0a0c;
   border: 1px solid var(--kt-hairline);
   border-radius: 1.25rem;
+  overflow: hidden;
+}
+
+.workspace-video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  background: #0a0a0c;
   object-fit: contain;
+}
+
+.tracking-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .btn-end {

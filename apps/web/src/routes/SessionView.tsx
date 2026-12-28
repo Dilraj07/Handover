@@ -8,7 +8,11 @@ import {
 import type { HandoverSessionState } from '@handover/session';
 import { extractAndClearInviteFragment } from '../rtc/invite.js';
 import { SessionController } from '../rtc/sessionController.js';
+import { computeCanvasBackingSize } from '@handover/geometry';
+import { TrackingClient } from '../cv/trackingClient.js';
+import type { WatchdogSnapshot } from '../cv/trackerCore.js';
 import { ArrowCanvasEditor, CornerSelector } from '../draw/CornerEditor.js';
+import { drawProjectedArrowOverlay } from '../draw/renderer.js';
 import {
   applyDrawClear,
   applyDrawPut,
@@ -45,7 +49,10 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
   const controllerRef = useRef<SessionController | null>(null);
   const receiverRef = useRef(new ReferenceTransferReceiver());
   const senderRef = useRef<ReferenceTransferSender | null>(null);
+  const trackerRef = useRef<TrackingClient | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoStageRef = useRef<HTMLDivElement | null>(null);
   const seqRef = useRef(1);
 
   const [session, setSession] = useState<HandoverSessionState | null>(null);
@@ -61,17 +68,97 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorNote, setErrorNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [trackingSnap, setTrackingSnap] = useState<WatchdogSnapshot | null>(null);
+  const [trackingMsg, setTrackingMsg] = useState<string | null>(null);
 
   const guideRef = useRef(guide);
   const sessionRef = useRef(session);
+  const frozenRef = useRef(frozen);
 
   useEffect(() => {
     guideRef.current = guide;
+    if (sessionRef.current?.room.role === 'learner') {
+      trackerRef.current?.setTip(guide.arrow ? guide.arrow.tip : null);
+    }
   }, [guide]);
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    frozenRef.current = frozen;
+  }, [frozen]);
+
+  const drawLiveOverlay = useCallback((snap: WatchdogSnapshot | null) => {
+    const canvas = overlayCanvasRef.current;
+    const video = videoRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const cssSize = { width: rect.width, height: rect.height };
+    const backing = computeCanvasBackingSize(cssSize, window.devicePixelRatio || 1);
+    if (!backing) return;
+
+    if (canvas.width !== backing.backingWidth || canvas.height !== backing.backingHeight) {
+      canvas.width = backing.backingWidth;
+      canvas.height = backing.backingHeight;
+    }
+    ctx.setTransform(backing.actualScaleX, 0, 0, backing.actualScaleY, 0, 0);
+    ctx.clearRect(0, 0, cssSize.width, cssSize.height);
+
+    const role = sessionRef.current?.room.role;
+    const activeArrow = guideRef.current.arrow;
+    const activeRef = frozenRef.current;
+    if (
+      role !== 'learner' ||
+      !snap ||
+      snap.status !== 'locked' ||
+      !snap.tipSupported ||
+      !snap.lastMatrix ||
+      !snap.lastTrackSize ||
+      !activeArrow ||
+      !activeRef ||
+      !video ||
+      video.videoWidth === 0 ||
+      video.videoHeight === 0
+    ) {
+      return;
+    }
+
+    drawProjectedArrowOverlay(ctx, {
+      arrow: activeArrow,
+      refSize: { width: activeRef.width, height: activeRef.height },
+      trackSize: snap.lastTrackSize,
+      videoSize: { width: video.videoWidth, height: video.videoHeight },
+      viewportSize: cssSize,
+      refToTrack: snap.lastMatrix,
+    });
+  }, []);
+
+  const ensureTracker = useCallback(() => {
+    if (trackerRef.current) return trackerRef.current;
+    const client = new TrackingClient({
+      onSnapshot: (snap) => {
+        setTrackingSnap(snap);
+        drawLiveOverlay(snap);
+      },
+      onStatus: (status) => {
+        setGuide((prev) => (prev.tracking === status ? prev : { ...prev, tracking: status }));
+      },
+      onRefRejected: (reason) => {
+        setTrackingMsg(`Surface rejected (${reason}). Move closer or pick a more textured panel.`);
+      },
+      onUnavailable: (reason) => {
+        setTrackingMsg(`Still-only guidance active: ${reason}`);
+      },
+    });
+    trackerRef.current = client;
+    client.startWorker();
+    return client;
+  }, [drawLiveOverlay]);
 
   const sendControl = useCallback((kind: string, body: unknown) => {
     const peer = controllerRef.current?.currentPeer;
@@ -199,6 +286,18 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
     return ctrl;
   }, [sendControl]);
 
+  // Redraw / invalidate geometry generation whenever container or video layout changes.
+  useEffect(() => {
+    const stage = videoStageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      trackerRef.current?.bumpGeneration('viewport resized');
+      drawLiveOverlay(null);
+    });
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, [drawLiveOverlay]);
+
   // Immediately strip any /join/{roomId}#token URL fragment from history and clean up on unmount.
   useEffect(() => {
     if (window.location.hash && /^\/join\/[^/]+$/.test(window.location.pathname)) {
@@ -206,6 +305,8 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
     }
     const receiver = receiverRef.current;
     return () => {
+      trackerRef.current?.dispose();
+      trackerRef.current = null;
       senderRef.current?.cancel();
       receiver.cancel();
       void controllerRef.current?.endSession(false);
@@ -285,10 +386,27 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
       return;
     }
     const refId = crypto.randomUUID();
+    const refBytesCopy = new Uint8Array(stagedBlob.bytes.byteLength);
+    refBytesCopy.set(stagedBlob.bytes);
+    const refBlobForTracker = new Blob([refBytesCopy], { type: 'image/jpeg' });
     const sha256 = await sha256HexBytes(stagedBlob.bytes);
     const chunkSize = DEFAULT_CHUNK_BYTES;
     const parts = Math.ceil(stagedBlob.bytes.byteLength / chunkSize);
     const epoch = session?.room.epoch ?? 0;
+
+    setTrackingMsg(null);
+    const tracker = ensureTracker();
+    if (videoRef.current) {
+      tracker.attachVideo(videoRef.current);
+    }
+    void tracker.setReference({
+      epoch,
+      refId,
+      blob: refBlobForTracker,
+      widthR: stagedBlob.width,
+      heightR: stagedBlob.height,
+      corners: selectedCorners,
+    });
 
     setGuide((prev) =>
       setActiveReference(prev, { epoch, refId, corners: selectedCorners, ready: false }),
@@ -391,6 +509,8 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
   };
 
   const endAndClose = async () => {
+    trackerRef.current?.dispose();
+    trackerRef.current = null;
     senderRef.current?.cancel();
     receiverRef.current.cancel();
     await controllerRef.current?.endSession(true);
@@ -399,6 +519,8 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
     if (stagedBlob) URL.revokeObjectURL(stagedBlob.url);
     setFrozen(null);
     setStagedBlob(null);
+    setTrackingSnap(null);
+    setTrackingMsg(null);
     onClose();
   };
 
@@ -501,14 +623,35 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
       )}
 
       <div className="workspace-video-wrap" hidden={roomState === 'NEW' || roomState === 'ENDED'}>
-        <video
-          ref={videoRef}
-          className="workspace-video"
-          autoPlay
-          muted
-          playsInline
-          aria-label={role === 'learner' ? 'Local rear camera preview' : 'Live video from learner'}
-        />
+        <div ref={videoStageRef} className="workspace-video-stage">
+          <video
+            ref={videoRef}
+            className="workspace-video"
+            autoPlay
+            muted
+            playsInline
+            aria-label={role === 'learner' ? 'Local rear camera preview' : 'Live video from learner'}
+          />
+          {role === 'learner' && (
+            <canvas
+              ref={overlayCanvasRef}
+              className="tracking-canvas"
+              aria-hidden="true"
+            />
+          )}
+        </div>
+        {role === 'learner' && trackingMsg && (
+          <p className="tool-status" style={{ margin: '0.55rem 0 0' }} aria-live="polite">
+            {trackingMsg}
+          </p>
+        )}
+        {role === 'learner' && frozen && guide.arrow && trackingSnap && (trackingSnap.status !== 'locked' || !trackingSnap.tipSupported) && (
+          <p className="tool-status" style={{ margin: '0.45rem 0 0' }} aria-live="polite">
+            {trackingSnap.status === 'locked' && !trackingSnap.tipSupported
+              ? 'Target area obscured — arrow hidden until clear.'
+              : 'Alignment uncertain — arrow hidden.'}
+          </p>
+        )}
         {role === 'learner' && session?.peer.channelOpen && !stagedBlob && (
           <div className="tool-buttons" style={{ marginTop: '0.75rem' }}>
             <button type="button" className="btn btn-accent" onClick={() => void captureStill()}>

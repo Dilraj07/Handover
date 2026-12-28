@@ -1,5 +1,11 @@
 import type { Arrow, Corners } from '@handover/contracts';
-import { computeContainLayout, type Size2D } from '@handover/geometry';
+import {
+  composeOverlayMatrix,
+  computeContainLayout,
+  projectNormalizedOverlayPoint,
+  type Matrix3,
+  type Size2D,
+} from '@handover/geometry';
 
 export interface ArrowStyle {
   readonly shaftColor: string;
@@ -111,4 +117,88 @@ export function drawArrowOverlay(
   ctx.stroke();
 
   ctx.restore();
+}
+
+/**
+ * Draws an anchored arrow onto the live learner video canvas using
+ * D = contain(V -> D) * scale(T -> V) * H(R -> T) * [uW, vH, 1].
+ * Returns false and draws nothing if projection is invalid or outside bounds.
+ */
+export function drawProjectedArrowOverlay(
+  ctx: CanvasRenderingContext2D,
+  input: {
+    arrow: Arrow;
+    refSize: Size2D;
+    trackSize: Size2D;
+    videoSize: Size2D;
+    viewportSize: Size2D;
+    refToTrack: Matrix3;
+    style?: ArrowStyle;
+  },
+): boolean {
+  const overlayMatrix = composeOverlayMatrix({
+    trackSize: input.trackSize,
+    videoSize: input.videoSize,
+    viewportSize: input.viewportSize,
+    refToTrack: input.refToTrack,
+  });
+  if (!overlayMatrix) return false;
+
+  const p1 = projectNormalizedOverlayPoint(
+    { u: input.arrow.tail[0], v: input.arrow.tail[1] },
+    input.refSize,
+    overlayMatrix,
+  );
+  const p2 = projectNormalizedOverlayPoint(
+    { u: input.arrow.tip[0], v: input.arrow.tip[1] },
+    input.refSize,
+    overlayMatrix,
+  );
+  if (!p1 || !p2) return false;
+
+  const contain = computeContainLayout(input.videoSize, input.viewportSize);
+  if (!contain) return false;
+
+  const style = input.style ?? DEFAULT_STYLE;
+  const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+  const head = style.headLengthPx;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(contain.dx, contain.dy, contain.renderedWidth, contain.renderedHeight);
+  ctx.clip();
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const drawPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p2.x - head * Math.cos(angle - Math.PI / 6), p2.y - head * Math.sin(angle - Math.PI / 6));
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p2.x - head * Math.cos(angle + Math.PI / 6), p2.y - head * Math.sin(angle + Math.PI / 6));
+  };
+
+  drawPath();
+  ctx.lineWidth = style.lineWidthPx + 4;
+  ctx.strokeStyle = style.outlineColor;
+  ctx.stroke();
+
+  drawPath();
+  ctx.lineWidth = style.lineWidthPx;
+  ctx.strokeStyle = style.shaftColor;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(p2.x, p2.y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#4ECDC4';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#1A1A1A';
+  ctx.stroke();
+
+  ctx.restore();
+  return true;
 }

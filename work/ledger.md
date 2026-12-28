@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0–A5 verified (desktop); A6 core + interactive workspace wired & verified locally (unit/build/release); **A7** (live OpenCV tracking worker) next
+- **Current milestone status:** A0–A7 verified (desktop local checks); real phone, HTTPS, TURN relay, and **A8** (staging/M1 pilot gates) open
 
 ## Ticket Queue
 
@@ -22,7 +22,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `verified` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. *(Desktop E2E direct-connect + reconnect verified; real phone + TURN relay tests remain open.)* |
 | A6 | Client | A1, A3, A5 | `verified` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. *(C02–C05 verified; calm static `SessionWorkspace`, `CornerSelector`, and `ArrowCanvasEditor` built. Live browser C02/C04 E2E + phone test remain open.)* |
-| A7 | Vision | A1, A6 | `unstarted` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. |
+| A7 | Vision | A1, A6 | `verified` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. *(Desktop Chromium OpenCV.js worker V01–V05 passed; real phone clips, 30-min endurance, and self-hosted `/cv/opencv.js` staging provisioning remain open.)* |
 | A8 | Integrator | A7 | `unstarted` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. |
 | B1 | Tutorial | A6, A7 | `unstarted` | Private local step recorder, consent, export, safe import and second-copy replay. Verify with helper disconnected. |
 | B2 | Cloud | B1 | `unstarted` | Optional authenticated Go API, PostgreSQL, object storage, task worker and retention. Verify concurrency, deletion and recovery. |
@@ -144,4 +144,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A5/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: Zero PC before approval; helper camera tracks = 0; decoded 480x270; HVR1 ok; epoch bumped 2 -> 3 on reconnect; learner track cleared on end.
 Remaining privacy, performance or platform risks: Physical Android Chrome, trusted HTTPS origin, and forced TURN relay remain open hardware/network gates.
 Status and next unblocked action: verified (desktop E2E direct-connect). Next unblocked ticket: A6 (exact still transfer, drawing UI, ack/clear/stale-ref handling, C02–C05 tests).
+```
+
+```text
+Ticket / owner / date: A7 / Vision / 2026-12-29
+Base revision / change identifier / artifact digest: 4f76716 (main) / apps/web dist 12 files 3158465 B (index-BCHXDhgD.js sha256:abbad881dfe512e3..., trackingWorker-Ck2vezri.js sha256:30982d2d5a819e7f...)
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, npm 11.5.2, Chromium 159.0.8154.113, @techstark/opencv-js@4.10.0-release.1 (no new dependencies added)
+Reproduced failure or acceptance test: First run caught 2 test-fixture omissions (single point near tip vs min 2 support points, missing matrix field in makeOkResult — confirming watchdog fails closed). Verified V01-V05 inside real Chromium 159 Web Worker with external network routes aborted.
+Implementation and trade-off: Added trackerCore.ts (frozen 07-tracking gates, Andrew convex hull, quadrant spread, jump guard, TrackingWatchdog with 180 ms capture-timestamp cutoff & generation rejection), opencvTracker.ts (quad-masked ORB + mutual ratio + RANSAC + forward-backward LK, explicit .delete() cleanup), trackingProtocol.ts, trackingWorker.ts (single ImageBitmap in flight, classic importScripts same-origin OpenCV loader), trackingClient.ts (rVFC/rAF, visibilitychange pause, graceful still-only fallback when /cv/opencv.js absent), drawProjectedArrowOverlay, live SessionWorkspace overlay with ResizeObserver + post-rounding DPR, and scripts/test-tracking.mjs.
+Commands run, exit codes, passed/failed/skipped counts: npm run lint (0); npm run typecheck (0, 5/5 workspaces); npm run contracts:check (0, 11/11); vitest singleFork (0, 20/20 files & 71/71 tests); npm --workspace=@handover/web run build (0); npm run test:release (0, 12 files); npm run test:tracking (0, V01-V05 passed).
+Real devices, network, server profile, browser and OS: Desktop Chromium 159.0.8154.113 Web Worker on localhost only; external routes blocked. No mobile phone or real physical clip corpus tested yet.
+Sanitized output paths and reproducible inputs: work/evidence/A7/2026-12-29/summary.md
+Threshold, observed value, sample size, rejected samples and why: init 1124.4 ms; featureCount 200; orbKeypoints 600; V01a shift tip error 0.064 px (<=2.0 T px); V01b rot+scale tip error 0.363 px (<=2.0 T px); acquire 167.8 ms, track 46.1 ms / 32.7 ms; V02a target occlusion hidden (tipSupported=false); V02b blank hidden; V03 recovery [acquiring, acquiring, locked]; V04 500 ms stale + old gen rejected; V05 15/15 cycles passed.
+Remaining privacy, performance or platform risks: Real Android Chrome phone clips (200+ visible / 100+ missing labeled frames), 30-minute thermal/memory run, cross-network TURN relay (M03), and staging provisioning of self-hosted /cv/opencv.js remain open.
+Status and next unblocked action: verified (desktop Chromium worker V01–V05). Next unblocked ticket: A8 (accessibility, privacy/P01 audit, staging readiness checklist & release prep without deploying paid cloud resources).
 ```
