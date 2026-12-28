@@ -6,6 +6,7 @@ import {
   type ReadyzResponse,
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
+import { ArchitectureFlowVisual, type FlowStepIndex } from './components/ArchitectureFlowVisual.js';
 import { FlowWave, HandoverLogo, RotatingSeal } from './components/BrandLogo.js';
 import { KineticWord, Typewriter } from './components/KineticText.js';
 import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
@@ -24,7 +25,19 @@ export function App() {
     }
     return 'home';
   });
+  const [activeStep, setActiveStep] = useState<FlowStepIndex>(0);
+  const [flowPaused, setFlowPaused] = useState(false);
   const capabilities = detectCapabilities(globalThis);
+
+  // Gently auto-advance the 4-stage flow preview unless paused or reduced motion is requested.
+  useEffect(() => {
+    if (mode !== 'home' || flowPaused) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const id = window.setInterval(() => {
+      setActiveStep((s) => (((s + 1) % 4) as FlowStepIndex));
+    }, 4200);
+    return () => window.clearInterval(id);
+  }, [flowPaused, mode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -271,62 +284,51 @@ export function App() {
               </p>
             </div>
 
-            <div className="flow-grid">
-              <div className="flow-list">
-                <div className="flow-row">
-                  <span className="flow-num">01</span>
-                  <div>
-                    <h3 className="flow-title">Admit &amp; pair</h3>
-                    <p className="flow-desc">
-                      Single-use link, host-only cookies, and three-word pairing confirmation.
-                    </p>
-                  </div>
-                  <span className="flow-chip">Durable Object</span>
-                </div>
-
-                <div className="flow-row">
-                  <span className="flow-num">02</span>
-                  <div>
-                    <h3 className="flow-title">Freeze the frame</h3>
-                    <p className="flow-desc">
-                      One upright JPEG transferred in integrity-checked binary chunks.
-                    </p>
-                  </div>
-                  <span className="flow-chip">HVR1 · SHA-256</span>
-                </div>
-
-                <div className="flow-row">
-                  <span className="flow-num">03</span>
-                  <div>
-                    <h3 className="flow-title">Mark &amp; acknowledge</h3>
-                    <p className="flow-desc">
-                      Revisioned arrow actions validated strictly inside the chosen corners.
-                    </p>
-                  </div>
-                  <span className="flow-chip">guidance.v1</span>
-                </div>
-
-                <div className="flow-row">
-                  <span className="flow-num">04</span>
-                  <div>
-                    <h3 className="flow-title">Track or hide</h3>
-                    <p className="flow-desc">
-                      If confidence drops or frames stall, the overlay clears itself immediately.
-                    </p>
-                  </div>
-                  <span className="flow-chip">180 ms guard</span>
-                </div>
+            <div
+              className="flow-grid"
+              onMouseEnter={() => setFlowPaused(true)}
+              onMouseLeave={() => setFlowPaused(false)}
+            >
+              <div className="flow-list" role="list">
+                {(
+                  [
+                    ['01', 'Admit & pair', 'Single-use link, host-only cookies, and three-word pairing confirmation.', 'Durable Object'],
+                    ['02', 'Freeze the frame', 'One upright JPEG transferred in integrity-checked binary chunks.', 'HVR1 · SHA-256'],
+                    ['03', 'Mark & acknowledge', 'Revisioned arrow actions validated strictly inside the chosen corners.', 'guidance.v1'],
+                    ['04', 'Track or hide', 'If confidence drops or frames stall, the overlay clears itself immediately.', '180 ms guard'],
+                  ] as const
+                ).map(([num, title, desc, chip], idx) => {
+                  const stepIdx = idx as FlowStepIndex;
+                  const isActive = activeStep === stepIdx;
+                  return (
+                    <button
+                      key={num}
+                      type="button"
+                      className={`flow-row flow-row-btn ${isActive ? 'flow-row--active' : ''}`}
+                      onClick={() => {
+                        setActiveStep(stepIdx);
+                        setFlowPaused(true);
+                      }}
+                      onFocus={() => setActiveStep(stepIdx)}
+                    >
+                      <span className="flow-num">{num}</span>
+                      <div style={{ textAlign: 'left' }}>
+                        <h3 className="flow-title">{title}</h3>
+                        <p className="flow-desc">{desc}</p>
+                      </div>
+                      <span className="flow-chip">{chip}</span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <figure className="sculpture-frame float-gentle" style={{ margin: 0 }}>
-                <img
-                  src="/images/sculpture-hand.jpg"
-                  alt="Classical white marble hand with coral and teal rim lighting pointing toward a glowing geometric anchor point"
-                />
-                <figcaption className="sculpture-caption">
-                  One gesture, one exact coordinate frame — calm and unmistakable.
-                </figcaption>
-              </figure>
+              <ArchitectureFlowVisual
+                activeStep={activeStep}
+                onSelectStep={(step) => {
+                  setActiveStep(step);
+                  setFlowPaused(true);
+                }}
+              />
             </div>
           </section>
 
@@ -353,20 +355,31 @@ export function App() {
                 </div>
               </div>
 
-              <h2
-                id="privacy-heading"
-                className="section-title"
-                style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}
-              >
-                <PixelShieldIcon size={30} />
-                <span>Private by default.</span>
-              </h2>
-              <p className="privacy-copy">
-                Camera and microphone access wait for your explicit tap. Nothing is recorded by
-                default, video stays peer-to-peer, and room credentials expire automatically after
-                your session ends. Active camera and drawing screens stay static and focused for
-                accessibility.
-              </p>
+              <div className="privacy-split">
+                <div>
+                  <h2
+                    id="privacy-heading"
+                    className="section-title"
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}
+                  >
+                    <PixelShieldIcon size={30} />
+                    <span>Private by default.</span>
+                  </h2>
+                  <p className="privacy-copy">
+                    One person points. Nothing watches in the background. Camera and microphone
+                    access wait for your explicit tap, nothing is recorded by default, video stays
+                    peer-to-peer, and room credentials expire automatically after your session
+                    ends.
+                  </p>
+                </div>
+
+                <figure className="privacy-art" style={{ margin: 0 }}>
+                  <img
+                    src="/images/sculpture-hand.jpg"
+                    alt="Classical white marble hand pointing toward a single coral-to-teal anchor point — symbolizing intentional human guidance"
+                  />
+                </figure>
+              </div>
             </div>
           </section>
         </main>
