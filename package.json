@@ -24,8 +24,8 @@
     "test:release": "node scripts/release-check.mjs",
     "test:vision": "node scripts/test-vision.mjs",
     "test:webrtc": "node scripts/test-webrtc.mjs",
-    "test:e2e": "node -e \"console.error('NOT IMPLEMENTED: full room-backed test:e2e lands in tickets A5/A6.'); process.exit(1);\"",
-    "verify": "npm run check && npm run build && npm run test:rooms && npm run test:vision && npm run test:webrtc && npm run test:release && node -e \"console.log('NOTE: A0/A1/A2/A3/A4 checks passed. Full room-backed test:e2e (A5/A6) is not yet implemented.');\"",
+    "test:e2e": "node scripts/test-e2e.mjs",
+    "verify": "npm run check && npm run build && npm run test:rooms && npm run test:vision && npm run test:webrtc && npm run test:e2e && npm run test:release && node -e \"console.log('NOTE: A0–A5 automated checks passed. Full UI/tracking (A6/A7) and physical phone gates remain open.');\"",
     "deploy:staging": "node -e \"console.error('BLOCKED: Staging deployment requires authorized Cloudflare account, staging APP_ORIGIN, and explicit approval (ticket A8).'); process.exit(1);\""
   },
   "devDependencies": {

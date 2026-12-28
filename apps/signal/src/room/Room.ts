@@ -683,8 +683,12 @@ export class Room extends DurableObject {
     if (!member) return errorJson('UNAUTHORIZED', 401, false);
 
     // Close any previous socket for the same member and bump shared epoch.
+    // Also treat reconnects within the grace window (after old socket closed first) as a reset.
     const existingForMember = this.findSocketsByMember(member.member_id);
-    const replaced = existingForMember.length > 0;
+    const isApprovedState =
+      room.state === 'APPROVED' || room.state === 'CONNECTING' || room.state === 'LIVE';
+    const replaced =
+      existingForMember.length > 0 || (isApprovedState && room.grace_expires_at !== null);
     const nextEpoch = replaced ? room.epoch + 1 : room.epoch;
 
     this.ctx.storage.transactionSync(() => {
@@ -872,6 +876,12 @@ export class Room extends DurableObject {
     if (!att) return;
     const room = this.getRoom();
     if (!room || room.state === 'ENDED') return;
+
+    // Ignore close events from a superseded socket when a newer socket for the same member exists.
+    const remainingForMember = this.findSocketsByMember(att.memberId).filter((s) => s !== ws);
+    if (remainingForMember.length > 0) {
+      return;
+    }
 
     this.sql.exec('UPDATE members SET connected = 0 WHERE member_id = ?', att.memberId);
 

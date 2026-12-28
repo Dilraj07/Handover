@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0, A1 (desktop), A2 (desktop), A3, and A4 verified; **A5** (RTC over real signaling) unblocked next
+- **Current milestone status:** A0, A1 (desktop), A2 (desktop), A3, A4, and A5 (desktop E2E) verified; **A6** (client UI, still transfer, drawing & ack) unblocked next
 
 ## Ticket Queue
 
@@ -20,7 +20,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A2 | Media | A0 | `verified` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. *(Desktop two-context loopback verified; real phone + HTTPS + TURN remain open.)* |
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
-| A5 | RTC | A2, A4 | `unstarted` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. |
+| A5 | RTC | A2, A4 | `verified` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. *(Desktop E2E direct-connect + reconnect verified; real phone + TURN relay tests remain open.)* |
 | A6 | Client | A1, A3, A5 | `unstarted` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. |
 | A7 | Vision | A1, A6 | `unstarted` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. |
 | A8 | Integrator | A7 | `unstarted` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. |
@@ -130,4 +130,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A2/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: Helper decoded 640x480 video, 0 errors, 8-byte binary round-trip intact, 100% local tracks ended on teardown.
 Remaining privacy, performance or platform risks: Real Android rear camera, orientation, trusted HTTPS origin, and cross-network TURN relay remain open hardware/network gates.
 Status and next unblocked action: verified (desktop loopback). Next unblocked ticket: A5 (join and call through real room signaling Worker + Durable Object).
+```
+
+```text
+Ticket / owner / date: A5 / RTC / 2026-12-28
+Base revision / change identifier / artifact digest: 0344246 (main) / apps/web dist 3 files 328608 B, apps/signal dry-run 826.49 KiB (gzip 131.65 KiB)
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, Wrangler 4.172.1, Chromium 159.0.8154.113 (no new dependencies added)
+Reproduced failure or acceptance test: Real E2E caught two real bugs: (1) Chromium 159 LNA check blocked synthetic Playwright route.fulfill() pages from opening ws://127.0.0.1, (2) Room.ts close-then-reconnect race skipped epoch bump/reset when old socket finished closing before new socket upgraded. Both fixed cleanly.
+Implementation and trade-off: Added packages/session reducer + guards, invite fragment wiper, HttpRoomTransport (in-memory CSRF only, 503 TURN -> direct fallback), SessionController (early-signal buffering, reconnect reset, offline-safe end), Room.ts reconnect/superseded-close fixes, and scripts/test-e2e.mjs.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:e2e (0: paired phrase matched, zero PC before approval, decoded 480x270, HVR1 ok, epoch 2->3 reconnect ok, clean end ok); vitest 17/17 files & 56/56 tests passed; test:rooms/vision/webrtc/release all passed. Note: second back-to-back verify on low-free-RAM 8 GB host hit one transient workerd Rust OOM.
+Real devices, network, server profile, browser and OS: Local Wrangler + SQLite DO + two isolated desktop Chromium 159.0.8154.113 contexts on 127.0.0.1. Direct-connect only (TURN unconfigured).
+Sanitized output paths and reproducible inputs: work/evidence/A5/2026-12-28/summary.md
+Threshold, observed value, sample size, rejected samples and why: Zero PC before approval; helper camera tracks = 0; decoded 480x270; HVR1 ok; epoch bumped 2 -> 3 on reconnect; learner track cleared on end.
+Remaining privacy, performance or platform risks: Physical Android Chrome, trusted HTTPS origin, and forced TURN relay remain open hardware/network gates.
+Status and next unblocked action: verified (desktop E2E direct-connect). Next unblocked ticket: A6 (exact still transfer, drawing UI, ack/clear/stale-ref handling, C02–C05 tests).
 ```
