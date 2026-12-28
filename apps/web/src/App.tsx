@@ -314,8 +314,8 @@ export function App() {
 
             <figure className="diagram-frame" style={{ margin: 0 }}>
               <img
-                src="/images/plane-diagram.jpg"
-                alt="Minimal geometric plane diagram with four corner registration markers and a coral-to-teal vector arrow"
+                src="/images/phone-tracking.jpg"
+                alt="Minimalist black smartphone held over a matte dark 6-dial control panel showing coral and teal corner registration brackets and a single anchored arrow pointing at the top-right dial"
               />
               <figcaption className="diagram-caption">
                 <PixelCheckIcon size={13} /> Single-plane homography maps R → T → V → D. Lost or

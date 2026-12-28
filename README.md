@@ -16,7 +16,8 @@ A **learner** opens a link on a phone, approves a remote **helper** via a single
 | **A1** OpenCV.js WASM probe | `verified` (desktop) | Real Chrome 159 Web Worker probe (`715 ms` init, 8/8 exports, `0.135 px` error) + C01 geometry (1,000 round trips); real phone photo pair pending |
 | **A2** Camera & WebRTC loopback | `verified` (desktop) | CaptureSource + PeerLink + 2-context Chrome 159 loopback (`640×480`, `guidance.v1` JSON+binary); real phone + HTTPS + TURN pending |
 | **A5** RTC over real signaling | `verified` (desktop) | `SessionController` + `HttpRoomTransport` + pure session reducer; full Wrangler + SQLite DO + 2-context E2E (`HVR1`, reconnect `epoch 2→3`, teardown) |
-| **A6–A8** Client UI, tracking, M1 pilot | `unstarted` | **A6** now unblocked |
+| **A6** Still transfer & drawing | `in_progress` | `HVR1` transfer (C02/C03/C05), revisioned `guideReducer` (C04), Canvas 2D arrow renderer verified; interactive Learner/Helper routes next |
+| **A7–A8** Tracking engine & M1 pilot | `unstarted` | Pending A6 interactive screens |
 | **B1–B3** Tutorials (M2), Cloud library (M3), Ghost Hands (M4) | `unstarted` | Post-M1 |
 
 > Live progress and exact verification logs live in [work/ledger.md](work/ledger.md).
