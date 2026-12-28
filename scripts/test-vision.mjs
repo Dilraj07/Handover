@@ -151,14 +151,12 @@ async function main() {
   const executablePath = findBrowserExecutable();
   let browser;
   try {
-    if (!executablePath) {
-      throw new Error('No system Chromium/Chrome executable found for A1 browser worker probe.');
-    }
-    browser = await chromium.launch({
-      executablePath,
+    const launchOptions = {
       headless: true,
       args: ['--no-sandbox', '--disable-dev-shm-usage'],
-    });
+      ...(executablePath ? { executablePath } : {}),
+    };
+    browser = await chromium.launch(launchOptions);
     const context = await browser.newContext();
     const page = await context.newPage();
 

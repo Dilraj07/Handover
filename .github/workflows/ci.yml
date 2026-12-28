@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -23,16 +30,25 @@ jobs:
           cache: npm
 
       - name: Install dependencies (locked)
-        run: npm ci
+        run: npm ci --no-audit --no-fund
 
-      - name: Lint, typecheck, schema drift, and unit tests
+      - name: Lint, typecheck (clean-clone safe), schema drift, and unit tests
         run: npm run check
 
       - name: Build packages, web app, and Worker dry-run
         run: npm run build
 
-      - name: Local room Worker and Durable Object integration smoke test
+      - name: Local room Worker and Durable Object integration tests (R01–R05)
         run: npm run test:rooms
+
+      - name: Ensure Chromium is available for A1 vision probe
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1 && ! command -v chromium-browser >/dev/null 2>&1; then
+            echo "No system Chromium found; installing Playwright Chromium..."
+            npx playwright-core install chromium
+          else
+            echo "Using preinstalled system Chromium."
+          fi
 
       - name: OpenCV.js WASM browser Web Worker probe (A1)
         run: npm run test:vision

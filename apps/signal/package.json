@@ -6,7 +6,7 @@
   "scripts": {
     "types": "wrangler types",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build:dry": "wrangler deploy --dry-run --outdir dist",
+    "build:dry": "wrangler deploy --dry-run --env=\"\" --outdir dist",
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787"
   },
   "dependencies": {
