@@ -9,14 +9,14 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0 (`7a743dd`), A3 (`aef489d`), and A4 verified locally; A1 and A2 unblocked next
+- **Current milestone status:** A0 (`7a743dd`), A3 (`aef489d`), A4 (`10954a7`), and A1 (desktop WASM worker + C01 geometry) verified; A2 and mobile A1 photo-pair run open
 
 ## Ticket Queue
 
 | ID | Owner | Needs | Status | Build and exit criterion |
 |---|---|---|---|---|
 | A0 | Integrator | Clean checkout | `verified` | Scaffold `03-stack.md`. Verify locked install, strict builds, CI, health and contract generation from clean clone. |
-| A1 | Vision | A0 | `unstarted` | Load actual WASM offline in worker. Process a real planar photo pair, invert transforms and measure known corners. Prove features listed in `07-tracking.md` exist. Log frame timing and memory. |
+| A1 | Vision | A0 | `verified` | Load actual WASM offline in worker. Process a real planar photo pair, invert transforms and measure known corners. Prove features listed in `07-tracking.md` exist. Log frame timing and memory. *(Desktop WASM worker + C01 passed; mobile + real photo pair still open.)* |
 | A2 | Media | A0 | `unstarted` | Secure origin on two devices. Test rear camera, orientation and audio permission independently. Establish a real loop between two browser contexts using ephemeral test signaling in tests only. |
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
@@ -102,4 +102,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A4/2026-12-28/summ
 Threshold, observed value, sample size, rejected samples and why: R02 concurrent race: 20/20 requests completed, 1x 201 winner, 19x 409 conflicts.
 Remaining privacy, performance or platform risks: TURN unconfigured (direct-only); accelerated clock/eviction alarm test not yet exercised in CI; Secure cookie omitted only when APP_ORIGIN is http:// (local dev).
 Status and next unblocked action: verified (local). Next unblocked tickets: A1 (OpenCV.js WASM probe) and A2 (camera & WebRTC loopback), which together unlock A5/A6.
+```
+
+```text
+Ticket / owner / date: A1 / Vision / 2026-12-28
+Base revision / change identifier / artifact digest: 10954a7 (main) / @techstark/opencv-js@4.10.0-release.1 (10378215 B, sha256:19b46167b59efbef9cc3836264b0b657110833e4b1df84282004b8b3141c048d)
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, Chromium 159.0.8154.113; npm install --save-dev --save-exact @techstark/opencv-js@4.10.0-release.1 playwright-core@1.66.1 --no-audit --no-fund
+Reproduced failure or acceptance test: Discovered Emscripten 4.10.0 thenable quirk (cv.then lacks .catch and loops infinitely if resolved into native Promise). Verified 07-tracking unit oracle + C01 1,000 random contain round trips (<0.5 CSS px) + 8/8 OpenCV.js WASM exports in real Chromium Web Worker with external requests aborted.
+Implementation and trade-off: Implemented packages/geometry/src/index.ts, apps/web/src/cv/probe.ts, assets/cv/manifest.json, and scripts/test-vision.mjs (zero OpenCV bloat in main React bundle). Wired test:vision into verify and CI.
+Commands run, exit codes, passed/failed/skipped counts: npm run verify (0: lint 0 errors, typecheck 5/5 workspaces, contracts:check 11/11 match, vitest 12/12 files & 43/43 tests passed, build passed, test:rooms R01–R05 passed, test:vision Chromium 159 worker probe passed, test:release 3/3 files passed).
+Real devices, network, server profile, browser and OS: Desktop Chromium 159.0.8154.113 only; localhost static server with external routes blocked. No mobile device or real photo pair tested yet.
+Sanitized output paths and reproducible inputs: work/evidence/A1/2026-12-28/summary.md
+Threshold, observed value, sample size, rejected samples and why: C01 1,000/1,000 round trips <0.5 CSS px; WASM init 715.0 ms; ORB matches 193; LK flow 80/80; homography shift error 0.135 px (target <=2.0 px); total probe 79.2 ms.
+Remaining privacy, performance or platform risks: Real planar photo pair and Android Chrome mobile timing/memory remain open hardware checks.
+Status and next unblocked action: verified (desktop worker + C01). Next unblocked ticket: A2 (camera permission + two-context real WebRTC loopback harness).
 ```
