@@ -563,7 +563,12 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
           <h2>Start a live visual guidance session</h2>
           <p>
             No outbound camera or audio leaves your device until you explicitly approve a helper.
-            Nothing is recorded in M1.
+            Nothing is recorded in M1. Direct peer-to-peer video may share network addresses when
+            no relay is configured.
+          </p>
+          <p className="workspace-scope-note">
+            Supported scope: flat, textured panels under even light. Not for medical, electrical,
+            vehicle, or emergency guidance.
           </p>
           <button type="button" className="btn btn-primary" onClick={() => void startAsLearner()}>
             <PixelCameraIcon size={16} />
@@ -599,7 +604,7 @@ export function SessionWorkspace({ onClose }: SessionWorkspaceProps) {
 
       {session?.room.pendingPhrase && (
         <div className="workspace-card pairing-card">
-          <p className="hero-status-kicker">Compare pairing phrase over your trusted channel</p>
+          <p className="pairing-kicker">Compare pairing phrase over your trusted channel</p>
           <p className="pairing-phrase">{session.room.pendingPhrase}</p>
           {role === 'learner' && session.room.pendingId && (
             <div className="tool-buttons">

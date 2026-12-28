@@ -53,11 +53,17 @@ jobs:
       - name: OpenCV.js WASM browser Web Worker probe (A1)
         run: npm run test:vision
 
+      - name: OpenCV.js planar tracking suite V01–V05 (A7)
+        run: npm run test:tracking
+
       - name: Two-context WebRTC loopback test (A2)
         run: npm run test:webrtc
 
       - name: Full room-backed WebRTC end-to-end test (A5)
         run: npm run test:e2e
+
+      - name: Accessibility, CSP, and storage hygiene audit U01/P01 (A8)
+        run: npm run test:a11y
 
       - name: Release asset and privacy assertions
         run: npm run test:release

@@ -102,6 +102,9 @@ export function App() {
 
   return (
     <>
+      <a className="skip-link" href="#top">
+        Skip to main content
+      </a>
       <header className="topbar">
         <div className="topbar-pill">
           <a className="brand" href="#top" onClick={() => setMode('home')}>
@@ -179,13 +182,13 @@ export function App() {
             </div>
           </section>
 
-          <div className="marquee marquee--bordered" role="region" aria-label="Handover motion banner" style={{ borderBottom: 'none', paddingBottom: '0.25rem' }}>
+          <div className="marquee marquee--bordered marquee--upper" role="region" aria-label="Handover motion banner">
             <div className="marquee-track">
               <span>POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
               <span aria-hidden="true">POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
             </div>
           </div>
-          <div className="marquee" aria-hidden="true" style={{ paddingTop: '0.3rem', paddingBottom: '1.1rem', borderBottom: '1px solid var(--kt-hairline)' }}>
+          <div className="marquee marquee--lower" aria-hidden="true">
             <div className="marquee-track marquee-track--reverse">
               <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>
               <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>

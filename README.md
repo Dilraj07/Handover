@@ -17,7 +17,8 @@ A **learner** opens a link on a phone, approves a remote **helper** via a single
 | **A2** Camera & WebRTC loopback | `verified` (desktop) | CaptureSource + PeerLink + 2-context Chrome 159 loopback (`640×480`, `guidance.v1` JSON+binary); real phone + HTTPS + TURN pending |
 | **A5** RTC over real signaling | `verified` (desktop) | `SessionController` + `HttpRoomTransport` + pure session reducer; full Wrangler + SQLite DO + 2-context E2E (`HVR1`, reconnect `epoch 2→3`, teardown) |
 | **A6** Still transfer & drawing | `verified` (core + UI) | `HVR1` transfer (C02/C03/C05), `guideReducer` (C04), Canvas 2D renderer, calm `SessionWorkspace` + `CornerSelector` + `ArrowCanvasEditor` |
-| **A7–A8** Live tracking & M1 pilot | `unstarted` | **A7** next (wire OpenCV.js worker + freshness watchdog) |
+| **A7** Live tracking worker | `verified` (desktop) | OpenCV.js planar tracker worker (`ORB` + mutual ratio + RANSAC + reverse-LK), `180 ms` watchdog, projected overlay, `V01–V05` (`0.064 px` shift / `0.363 px` rot error); real phone clips & 30-min run pending |
+| **A8** A11y, privacy & readiness | `verified` (desktop) | Skip link, strict CSP (`0` violations), `U01` / `P01` browser audit, [docs/licenses.md](docs/licenses.md), [deploy/cloud/README.md](deploy/cloud/README.md); staging deploy, TURN relay & physical phones pending |
 | **B1–B3** Tutorials (M2), Cloud library (M3), Ghost Hands (M4) | `unstarted` | Post-M1 |
 
 > Live progress and exact verification logs live in [work/ledger.md](work/ledger.md).
@@ -52,6 +53,11 @@ A **learner** opens a link on a phone, approves a remote **helper** via a single
 │   └── session/               # Session lifecycle & status types (A4/A6)
 ├── scripts/
 │   ├── test-rooms.mjs         # Real local Wrangler + DO integration tests (R01–R05)
+│   ├── test-vision.mjs        # Chromium OpenCV.js WASM worker probe (A1)
+│   ├── test-tracking.mjs      # Chromium planar tracking V01–V05 suite (A7)
+│   ├── test-webrtc.mjs        # Two-context WebRTC loopback test (A2)
+│   ├── test-e2e.mjs           # Full room-backed WebRTC E2E test (A5)
+│   ├── test-a11y-privacy.mjs  # U01 accessibility, CSP & P01 storage audit (A8)
 │   └── release-check.mjs      # Release dist manifest, SHA-256 checksums, secret/CDN/eval scan
 ├── assets/cv/                 # Pinned OpenCV.js WASM recipe & integrity hashes (A1)
 ├── services/library/          # Optional M3 Go + PostgreSQL tutorial library (B2)
@@ -80,6 +86,11 @@ npm ci                 # Locked install
 npm run check          # ESLint, strict TS (5 workspaces), schema drift, unit tests
 npm run build          # Contracts, geometry, session, web dist, Worker dry-run
 npm run test:rooms     # Real local Wrangler + SQLite Durable Object tests (R01–R05)
+npm run test:vision    # Chromium OpenCV.js WASM worker probe (A1)
+npm run test:tracking  # Chromium planar tracking suite V01–V05 (A7)
+npm run test:webrtc    # Two-context WebRTC loopback (A2)
+npm run test:e2e       # Full room-backed WebRTC E2E (A5)
+npm run test:a11y      # U01 accessibility, CSP & P01 storage hygiene audit (A8)
 npm run test:release   # Production asset & privacy assertions
 npm run verify         # Runs all checks above in sequence
 npm run dev            # Build web + start local Worker & assets on http://127.0.0.1:8787

@@ -9,7 +9,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 - **Initialized:** 2026-12-28 (specification extracted, repo scaffolded, no implementation code yet)
 - **Environment snapshot:** [work/environment.md](environment.md)
-- **Current milestone status:** A0–A7 verified (desktop local checks); real phone, HTTPS, TURN relay, and **A8** (staging/M1 pilot gates) open
+- **Current milestone status:** A0–A8 verified (desktop automated gates); M1 physical pilot, HTTPS staging deploy, and TURN relay (`M03`) remain open external gates
 
 ## Ticket Queue
 
@@ -23,7 +23,7 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A5 | RTC | A2, A4 | `verified` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. *(Desktop E2E direct-connect + reconnect verified; real phone + TURN relay tests remain open.)* |
 | A6 | Client | A1, A3, A5 | `verified` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. *(C02–C05 verified; calm static `SessionWorkspace`, `CornerSelector`, and `ArrowCanvasEditor` built. Live browser C02/C04 E2E + phone test remain open.)* |
 | A7 | Vision | A1, A6 | `verified` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. *(Desktop Chromium OpenCV.js worker V01–V05 passed; real phone clips, 30-min endurance, and self-hosted `/cv/opencv.js` staging provisioning remain open.)* |
-| A8 | Integrator | A7 | `unstarted` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. |
+| A8 | Integrator | A7 | `verified` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. *(Desktop U01/P01 CSP & storage audit, license inventory, CI wiring, and staging checklist complete; actual staging deploy, TURN relay, and two-device physical pilot remain open.)* |
 | B1 | Tutorial | A6, A7 | `unstarted` | Private local step recorder, consent, export, safe import and second-copy replay. Verify with helper disconnected. |
 | B2 | Cloud | B1 | `unstarted` | Optional authenticated Go API, PostgreSQL, object storage, task worker and retention. Verify concurrency, deletion and recovery. |
 | B3 | Research | B1 | `unstarted` | Tabletop trajectory experiment. Ship only if spatial and consent gates are met. |
@@ -158,4 +158,18 @@ Sanitized output paths and reproducible inputs: work/evidence/A7/2026-12-29/summ
 Threshold, observed value, sample size, rejected samples and why: init 1124.4 ms; featureCount 200; orbKeypoints 600; V01a shift tip error 0.064 px (<=2.0 T px); V01b rot+scale tip error 0.363 px (<=2.0 T px); acquire 167.8 ms, track 46.1 ms / 32.7 ms; V02a target occlusion hidden (tipSupported=false); V02b blank hidden; V03 recovery [acquiring, acquiring, locked]; V04 500 ms stale + old gen rejected; V05 15/15 cycles passed.
 Remaining privacy, performance or platform risks: Real Android Chrome phone clips (200+ visible / 100+ missing labeled frames), 30-minute thermal/memory run, cross-network TURN relay (M03), and staging provisioning of self-hosted /cv/opencv.js remain open.
 Status and next unblocked action: verified (desktop Chromium worker V01–V05). Next unblocked ticket: A8 (accessibility, privacy/P01 audit, staging readiness checklist & release prep without deploying paid cloud resources).
+```
+
+```text
+Ticket / owner / date: A8 / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 396920a (main) / apps/web dist 12 files 2841616 B (index-Bt2B6YxS.js sha256:379c63e68646e96f..., index-8sz1qRhp.css sha256:7571184a25854ae3..., trackingWorker-Ck2vezri.js sha256:30982d2d5a819e7f...)
+Environment and exact installation commands: Windows 10 Home 10.0.19045, Node v22.14.0, npm 11.5.2, Chromium 159.0.8154.113 (no new dependencies added)
+Reproduced failure or acceptance test: Audited real built apps/web/dist under exact production CSP headers from apps/signal/src/entry/index.ts. Added skip link, inline marquee style cleanup, peer IP disclosure and safety scope notices, plus automated U01/P01 Chromium audit.
+Implementation and trade-off: Added scripts/test-a11y-privacy.mjs (wired to npm run test:a11y, verify, and CI), docs/licenses.md, deploy/cloud/README.md, updated README.md and CI workflow (test:tracking + test:a11y). HSTS deliberately deferred until staging TLS is verified per 11-trust.md.
+Commands run, exit codes, passed/failed/skipped counts: npm run lint (0); npm --workspace=@handover/web run typecheck (0); npm --workspace=@handover/web run build (0); npm run test:a11y (0, U01+P01 passed, 0 CSP/console/external errors); npm run test:release (0, 12 files).
+Real devices, network, server profile, browser and OS: Desktop Chromium 159.0.8154.113 on localhost with exact production headers and external routes aborted. No physical phone or deployed cloud staging tested.
+Sanitized output paths and reproducible inputs: work/evidence/A8/2026-12-29/summary.md, docs/licenses.md, deploy/cloud/README.md
+Threshold, observed value, sample size, rejected samples and why: externalRequests=0, cspViolations=0, consoleErrors=0, pageErrors=0, localStorage/sessionStorage/cookie/CacheStorage/IndexedDB all empty, overflow <=1px at 1440/720/390, first Tab=skip-link, reducedMotion marquee=none.
+Remaining privacy, performance or platform risks: Real Cloudflare staging deploy, HTTPS+HSTS check, self-hosted /cv/opencv.js provisioning, TURN relay (M03), two physical devices, human-labeled vision corpus, 30-min run, and manual TalkBack/VoiceOver remain open gates.
+Status and next unblocked action: verified (desktop automated U01/P01 + readiness docs). Next unblocked work: B1 (M2 local private tutorial recording/export/import/replay) OR authorized M1 staging & physical device pilot.
 ```

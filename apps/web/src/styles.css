@@ -42,6 +42,26 @@ img {
   max-width: 100%;
 }
 
+.skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 0.75rem;
+  z-index: 60;
+  padding: 0.65rem 1.15rem;
+  border-radius: 999px;
+  background: var(--kt-paper);
+  color: var(--kt-ink);
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  left: 1rem;
+  outline: 2px solid var(--kt-teal);
+  outline-offset: 2px;
+}
+
 /* --- Kinetic Typography Core + Continuous Loops --- */
 
 .marquee {
@@ -54,6 +74,17 @@ img {
 
 .marquee--bordered {
   border-top: 1px solid var(--kt-hairline);
+  border-bottom: 1px solid var(--kt-hairline);
+}
+
+.marquee--upper {
+  border-bottom: none;
+  padding-bottom: 0.25rem;
+}
+
+.marquee--lower {
+  padding-top: 0.3rem;
+  padding-bottom: 1.1rem;
   border-bottom: 1px solid var(--kt-hairline);
 }
 
@@ -1412,6 +1443,22 @@ img {
 
 .pairing-card {
   border-color: var(--kt-teal);
+}
+
+.pairing-kicker {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kt-muted);
+}
+
+.workspace-scope-note {
+  margin: 0 0 1.25rem;
+  font-size: 0.85rem;
+  color: var(--kt-muted);
 }
 
 .pairing-phrase {

@@ -26,7 +26,8 @@
     "test:tracking": "node scripts/test-tracking.mjs",
     "test:webrtc": "node scripts/test-webrtc.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
-    "verify": "npm run check && npm run build && npm run test:rooms && npm run test:vision && npm run test:tracking && npm run test:webrtc && npm run test:e2e && npm run test:release && node -e \"console.log('NOTE: A0–A7 automated desktop checks passed. Real phone, HTTPS, TURN relay, and staging/A8 gates remain open.');\"",
+    "test:a11y": "node scripts/test-a11y-privacy.mjs",
+    "verify": "npm run check && npm run build && npm run test:rooms && npm run test:vision && npm run test:tracking && npm run test:webrtc && npm run test:e2e && npm run test:a11y && npm run test:release && node -e \"console.log('NOTE: A0–A8 automated desktop checks passed. Real phone, HTTPS, TURN relay, and staging deploy gates remain open.');\"",
     "deploy:staging": "node -e \"console.error('BLOCKED: Staging deployment requires authorized Cloudflare account, staging APP_ORIGIN, and explicit approval (ticket A8).'); process.exit(1);\""
   },
   "devDependencies": {
