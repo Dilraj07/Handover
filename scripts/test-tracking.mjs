@@ -58,6 +58,13 @@ const historyWorkerBundle = await build({
   platform: 'browser',
   write: false,
 });
+const samplerBundle = await build({
+  entryPoints: ['apps/web/src/cv/frameHistorySampler.ts'],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  write: false,
+});
 const opencvSource = buildBrowserLoader();
 
 const workerSource = `
@@ -361,9 +368,12 @@ const server = http.createServer((req, res) => {
       'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'",
     });
     res.end(workerSource);
-  } else if (u === '/history-worker.js') {
+  } else if (u === '/history-worker.js' || u === '/trackingWorker.ts') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end(historyWorkerBundle.outputFiles[0].text);
+  } else if (u === '/sampler.js') {
+    res.writeHead(200, { 'Content-Type': 'application/javascript' });
+    res.end(samplerBundle.outputFiles[0].text);
   } else if (u === '/cv/opencv.js') {
     res.writeHead(200, { 'Content-Type': 'application/javascript' });
     res.end(opencvSource);
@@ -456,6 +466,91 @@ try {
     }
   });
   console.log('PASS: R2 Chromium worker downsampled and expired history, rejected stale IDs, and cleared frames on source resize and reset.');
+
+  await page.evaluate(async () => {
+    const { FrameHistorySampler } = await import('/sampler.js');
+    const document = globalThis.document;
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+    const context = canvas.getContext('2d');
+    const stream = canvas.captureStream(30);
+    const track = stream.getVideoTracks()[0];
+    const video = document.createElement('video');
+    video.muted = true;
+    video.srcObject = stream;
+    document.body.appendChild(video);
+    let color = 0;
+    const draw = globalThis.setInterval(() => {
+      context.fillStyle = `rgb(${color++ % 255}, 150, 40)`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }, 34);
+    const states = [];
+    const sampler = new FrameHistorySampler((state) => states.push(state));
+    const source = { track, epoch: 3, sourceId: 'self-owned-fixture', generation: 1 };
+    const OriginalWorker = globalThis.Worker;
+    let stallFrame = false;
+    let stalledFrames = 0;
+    globalThis.Worker = class extends OriginalWorker {
+      postMessage(message, ...args) {
+        if (stallFrame && message.type === 'history.frame') {
+          stalledFrames++;
+          message.bitmap.close();
+          return;
+        }
+        return super.postMessage(message, ...args);
+      }
+    };
+    const waitFor = async (condition, message) => {
+      for (let i = 0; i < 120 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 25));
+      if (!condition()) throw new Error(message);
+    };
+    const latestWithFrames = () => states.findLast((state) => state.frameCount > 0);
+    const cleared = () => states.at(-1)?.cleared === true && states.at(-1)?.retainedBytes === 0;
+
+    try {
+      await video.play();
+      if (states.length !== 0) throw new Error('Sampling began before explicit start');
+      sampler.start(video, source);
+      await waitFor(latestWithFrames, 'The sampler never transferred a decoded frame');
+      const beforeResize = latestWithFrames().historyId;
+      canvas.width = 480;
+      await waitFor(() => latestWithFrames()?.historyId > beforeResize, 'Decoder resize did not start a fresh scope');
+
+      video.pause();
+      await waitFor(cleared, 'Pausing the video did not clear and stop the sampler');
+      await video.play();
+      const afterPause = states.length;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (states.length !== afterPause) throw new Error('Resuming video silently rearmed history');
+
+      sampler.start(video, source);
+      await waitFor(() => states.slice(afterPause).some((state) => state.frameCount > 0), 'Explicit rearm did not collect a frame');
+      globalThis.dispatchEvent(new globalThis.Event('pagehide'));
+      await waitFor(cleared, 'Page hide left frame history active');
+
+      const afterHide = states.length;
+      sampler.start(video, source);
+      await waitFor(() => states.slice(afterHide).some((state) => state.frameCount > 0), 'Restart after page hide did not capture');
+      stallFrame = true;
+      await waitFor(cleared, 'A stalled frame did not trigger history cleanup');
+      if (stalledFrames !== 1) throw new Error('A stalled frame allowed more bitmaps in flight');
+      stallFrame = false;
+
+      const afterStall = states.length;
+      sampler.start(video, source);
+      await waitFor(() => states.slice(afterStall).some((state) => state.frameCount > 0), 'Restart after a stall did not capture');
+      track.stop();
+      await waitFor(cleared, 'A locally stopped track left history active');
+    } finally {
+      sampler.stop();
+      globalThis.Worker = OriginalWorker;
+      globalThis.clearInterval(draw);
+      track.stop();
+      video.remove();
+    }
+  });
+  console.log('PASS: R2 sampler captured decoded frames, reset on resize, and cleared on pause, page hide, stall and track stop.');
 } finally {
   await browser.close();
   server.close();

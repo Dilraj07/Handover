@@ -369,3 +369,17 @@ Threshold, observed value, sample size, rejected samples and why: The unit trace
 Remaining privacy, performance or platform risks: Consent-aware camera sampling, floor on real-device performance, visual matching, current-frame propagation and physical qualification remain open.
 Status and next unblocked action: Worker history verified locally. Continue R2 with the camera scheduler and lifecycle boundaries, then match a selected helper crop to verified learner frames.
 ```
+
+```text
+Ticket / owner / date: Handover v2 R2 sampler lifecycle / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: ab0d5bf / sampler, worker acknowledgement, browser regression and evidence diff / trackingWorker-42jU6Mg-.js SHA-256 a95b0f6e71562b3f1cd1f98b812e09067c1b838afbba6d9e3ca424adde2e934e.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, existing locked dependencies, local Wrangler 4.172.1 and Chromium 159.0.8154.113.
+Reproduced failure or acceptance test: Browser tracking harness could not bundle the missing sampler. The completed harness captures a decoded frame, resizes the source, stops for pause and page hide, simulates one missing acknowledgement, and stops the local track.
+Implementation and trade-off: Use explicit start, one bitmap in flight and worker clear acknowledgements. Stop on camera or page lifecycle loss, and reinitialize history on decoder resize. The current workspace does not start the sampler.
+Commands run, exit codes, passed/failed/skipped counts: git push --set-upstream origin handover-v2 (0, checkpoint ab0d5bf); npm run test:tracking (1 baseline, 0 after implementation); npm run verify (0, 85 tests across 23 files, 14 schemas, builds and integration and release suites); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, Chromium with an isolated generated-stream fixture, local Wrangler and direct WebRTC.
+Sanitized output paths and reproducible inputs: work/handover-v2/evidence/R2/2027-01-02/camera-sampler.md and scripts/test-tracking.mjs.
+Threshold, observed value, sample size, rejected samples and why: A simulated stalled frame allowed one in-flight transfer. Pause, page hide, stall and local track stop returned clear acknowledgements with zero retained bytes. Playing the video after pause did not rearm the sampler.
+Remaining privacy, performance or platform risks: Product opt-in and disclosure, visual matching, history propagation and physical qualification remain open.
+Status and next unblocked action: Local sampler and cleanup verified. Integrate consent and frame matching before exposing live selection.
+```

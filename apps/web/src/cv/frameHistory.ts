@@ -4,7 +4,7 @@ export const HISTORY_LONG_EDGE = 480;
 const HISTORY_MAX_FRAMES = 30;
 const HISTORY_MAX_AGE_MS = 2_000;
 const HISTORY_MAX_BYTES = 10 * 1024 * 1024;
-const HISTORY_FRAME_INTERVAL_MS = 1000 / 15;
+export const HISTORY_FRAME_INTERVAL_MS = 1000 / 15;
 
 export interface FrameHistoryScope {
   readonly historyId: number;

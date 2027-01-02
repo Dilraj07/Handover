@@ -52,12 +52,13 @@ function scheduleHistoryExpiry(): void {
   }, Math.max(1, Math.ceil(expiresAt - historyNow()) + 1));
 }
 
-function postHistoryState(historyId: number, accepted: boolean): void {
+function postHistoryState(historyId: number, accepted: boolean, detail: { completedFrameId?: number; cleared?: true } = {}): void {
   const frames = history.recent(historyId, historyNow());
   post({
     type: 'history.state', historyId, accepted, frameCount: frames.length,
     retainedBytes: history.currentScope?.historyId === historyId ? history.retainedBytes : 0,
     latestFrameId: frames.at(-1)?.frameId ?? null,
+    ...detail,
   });
   scheduleHistoryExpiry();
 }
@@ -137,9 +138,12 @@ self.onmessage = (event: MessageEvent<TrackerWorkerRequest>) => {
     postHistoryState(msg.scope.historyId, history.start(msg.scope));
     return;
   }
-  if (msg.type === 'history.clear' || msg.type === 'history.status') {
-    postHistoryState(msg.historyId, msg.type === 'history.clear' ? history.clear(msg.historyId) :
-      history.currentScope?.historyId === msg.historyId);
+  if (msg.type === 'history.clear') {
+    postHistoryState(msg.historyId, history.clear(msg.historyId), { cleared: true });
+    return;
+  }
+  if (msg.type === 'history.status') {
+    postHistoryState(msg.historyId, history.currentScope?.historyId === msg.historyId);
     return;
   }
   if (msg.type === 'history.frame') {
@@ -151,7 +155,7 @@ self.onmessage = (event: MessageEvent<TrackerWorkerRequest>) => {
     } finally {
       msg.bitmap.close();
     }
-    postHistoryState(msg.historyId, accepted);
+    postHistoryState(msg.historyId, accepted, { completedFrameId: msg.frameId });
     return;
   }
 

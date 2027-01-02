@@ -41,5 +41,7 @@ export type TrackerWorkerResponse =
       readonly frameCount: number;
       readonly retainedBytes: number;
       readonly latestFrameId: number | null;
+      readonly completedFrameId?: number;
+      readonly cleared?: true;
     }
   | { readonly type: 'frame_result'; readonly result: TrackingResult };
