@@ -120,13 +120,12 @@ export class ReferenceTransferSender {
         }
 
         if (input.channel.bufferedAmount > this.highWaterMark) {
-          await yieldFn();
+          do {
+            await yieldFn();
+          } while (!this.cancelled && input.channel.bufferedAmount > this.lowWaterMark);
+
           if (this.cancelled) {
             return { ok: false, reason: timedOut ? 'TIMEOUT' : 'CANCELLED' };
-          }
-          // Keep yielding until bufferedAmount drains below low-water mark (never exceed timeout).
-          if (input.channel.bufferedAmount > this.lowWaterMark) {
-            continue;
           }
         }
 
@@ -250,14 +249,16 @@ export class ReferenceTransferReceiver {
       return { ok: false, reason: 'INCOMPLETE' };
     }
 
-    const digest = await sha256HexBytes(this.buffer);
-    if (digest !== this.meta.sha256) {
+    const { meta, buffer: bytes } = this;
+    const digest = await sha256HexBytes(bytes);
+    if (this.meta !== meta || this.buffer !== bytes) {
+      return { ok: false, reason: 'NO_ACTIVE_TRANSFER' };
+    }
+    if (digest !== meta.sha256) {
       this.cancel();
       return { ok: false, reason: 'DIGEST_MISMATCH' };
     }
 
-    const meta = this.meta;
-    const bytes = this.buffer;
     this.meta = null;
     this.buffer = null;
     this.receivedParts.clear();

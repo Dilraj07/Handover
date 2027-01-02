@@ -1,11 +1,20 @@
-import type { Arrow, Corners } from '@handover/contracts';
+import type { Arrow, Corners, GuidanceMark } from '@handover/contracts';
 import {
   composeOverlayMatrix,
   computeContainLayout,
   projectNormalizedOverlayPoint,
   type Matrix3,
+  type Point2D,
+  type Rect2D,
   type Size2D,
 } from '@handover/geometry';
+
+export function shiftProjection(matrix: Matrix3, shift: Point2D | null | undefined): Matrix3 {
+  if (!shift || (shift.x === 0 && shift.y === 0)) return matrix;
+  const [a, b, c, d, e, f, g, h, i] = matrix;
+  return [a + shift.x * g, b + shift.x * h, c + shift.x * i,
+    d + shift.y * g, e + shift.y * h, f + shift.y * i, g, h, i];
+}
 
 export interface ArrowStyle {
   readonly shaftColor: string;
@@ -20,6 +29,71 @@ const DEFAULT_STYLE: ArrowStyle = {
   headLengthPx: 16,
   lineWidthPx: 4,
 };
+
+const MARK_COLORS: Record<GuidanceMark['color'], string> = {
+  coral: '#FF6B6B', teal: '#4ECDC4', yellow: '#FFD564', white: '#FFFFFF',
+};
+
+function drawMarkBadge(ctx: CanvasRenderingContext2D, mark: GuidanceMark, x: number, y: number, number: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, mark.kind === 'circle' ? 16 : 11, 0, Math.PI * 2);
+  ctx.strokeStyle = '#171717';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  if (mark.kind === 'pin') {
+    ctx.fillStyle = MARK_COLORS[mark.color];
+    ctx.fill();
+    ctx.fillStyle = '#171717';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(number), x, y);
+  } else {
+    ctx.strokeStyle = MARK_COLORS[mark.color];
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawFrozenMark(ctx: CanvasRenderingContext2D, mark: GuidanceMark, number: number, source: Size2D, size: Size2D): void {
+  if (mark.kind === 'arrow') {
+    drawArrowOverlay(ctx, mark, source, size, { ...DEFAULT_STYLE, shaftColor: MARK_COLORS[mark.color] });
+    return;
+  }
+  const photo = computeContainLayout(source, size);
+  if (!photo) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(photo.dx, photo.dy, photo.renderedWidth, photo.renderedHeight);
+  ctx.clip();
+  drawMarkBadge(ctx, mark, photo.dx + mark.tip[0] * photo.renderedWidth, photo.dy + mark.tip[1] * photo.renderedHeight, number);
+  ctx.restore();
+}
+
+export function drawProjectedMark(
+  ctx: CanvasRenderingContext2D,
+  mark: GuidanceMark,
+  number: number,
+  input: Omit<Parameters<typeof drawProjectedArrowOverlay>[1], 'arrow' | 'style'>,
+): void {
+  if (mark.kind === 'arrow') {
+    drawProjectedArrowOverlay(ctx, { ...input, arrow: mark, style: { ...DEFAULT_STYLE, shaftColor: MARK_COLORS[mark.color] } });
+    return;
+  }
+  const matrix = composeOverlayMatrix(input);
+  const photo = computeContainLayout(input.videoSize, input.viewportSize);
+  if (!matrix || !photo) return;
+  const tip = projectNormalizedOverlayPoint({ u: mark.tip[0], v: mark.tip[1] }, input.refSize, matrix, input.referenceRegion);
+  if (!tip) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(photo.dx, photo.dy, photo.renderedWidth, photo.renderedHeight);
+  ctx.clip();
+  drawMarkBadge(ctx, mark, tip.x, tip.y, number);
+  ctx.restore();
+}
 
 /**
  * Draws the active reference quadrilateral outline (clockwise TL -> TR -> BR -> BL)
@@ -121,14 +195,15 @@ export function drawArrowOverlay(
 
 /**
  * Draws an anchored arrow onto the live learner video canvas using
- * D = contain(V -> D) * scale(T -> V) * H(R -> T) * [uW, vH, 1].
- * Returns false and draws nothing if projection is invalid or outside bounds.
+ * D = contain(V -> D) * scale(T -> V) * H(R -> T) * referencePoint.
+ * Endpoints are normalized within the selected region when supplied, or the full reference.
  */
 export function drawProjectedArrowOverlay(
   ctx: CanvasRenderingContext2D,
   input: {
     arrow: Arrow;
     refSize: Size2D;
+    referenceRegion?: Rect2D;
     trackSize: Size2D;
     videoSize: Size2D;
     viewportSize: Size2D;
@@ -148,11 +223,13 @@ export function drawProjectedArrowOverlay(
     { u: input.arrow.tail[0], v: input.arrow.tail[1] },
     input.refSize,
     overlayMatrix,
+    input.referenceRegion,
   );
   const p2 = projectNormalizedOverlayPoint(
     { u: input.arrow.tip[0], v: input.arrow.tip[1] },
     input.refSize,
     overlayMatrix,
+    input.referenceRegion,
   );
   if (!p1 || !p2) return false;
 

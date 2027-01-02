@@ -18,9 +18,15 @@ export interface PeerLink extends LifecyclePort {
   sendBinary(chunk: ArrayBuffer): void;
 }
 
+export interface CapturedStill {
+  readonly blob: Blob;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface CaptureSource extends LifecyclePort {
   getDimensions(): { width: number; height: number } | null;
-  captureStill(): Promise<Blob>;
+  captureStill(): Promise<CapturedStill>;
 }
 
 export interface Tracker extends LifecyclePort {

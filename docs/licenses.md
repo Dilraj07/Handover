@@ -15,7 +15,7 @@ Maintained per `AGENTS.md` and `docs/spec/11-trust.md`. Zero paid SaaS dependenc
 
 | Package | Version | License | Artifact digest | Notes |
 |---|---|---|---|---|
-| `@techstark/opencv-js` | `4.10.0-release.1` | Apache-2.0 | `sha256:19b46167b59efbef9cc3836264b0b657110833e4b1df84282004b8b3141c048d` | `10,378,215 B`. Tested in Chromium Web Worker; self-host under `/cv/opencv.js` at staging deploy (`A8`). Notice: preserve Apache-2.0 attribution in release notices. |
+| `@techstark/opencv-js` | `4.10.0-release.1` | Apache-2.0 | Upstream `sha256:19b46167b59efbef9cc3836264b0b657110833e4b1df84282004b8b3141c048d` | `10,378,215 B` upstream. The build replaces dynamic Embind wrappers, emits `/cv/opencv.js` with a modification notice, and ships the upstream license at `/cv/LICENSE.txt`. |
 
 ## Build & test tooling (`devDependencies`, excluded from runtime bundle)
 

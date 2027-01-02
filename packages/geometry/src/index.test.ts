@@ -9,6 +9,7 @@ import {
   isPointInPolygon,
   multiplyMatrix3,
   normalizedToViewport,
+  projectNormalizedOverlayPoint,
   projectPoint,
   translationMatrix,
   type Quad,
@@ -54,18 +55,54 @@ describe('07-tracking unit oracle', () => {
     expect(out?.x).toBeCloseTo(660, 6);
     expect(out?.y).toBeCloseTo(350, 6);
   });
+
+  it('C01 v2: projects an ROI-local point using decoded crop pixels', () => {
+    const crop = { width: 320, height: 180 };
+    const region = { left: 20, top: 10, width: 200, height: 100 };
+    const center = { u: 0.5, v: 0.5 };
+    const refToTrack = translationMatrix(12, -5);
+    expect(projectNormalizedOverlayPoint(center, crop, refToTrack, region)).toEqual({ x: 132, y: 55 });
+    expect(projectNormalizedOverlayPoint(center, crop, refToTrack)).toEqual({ x: 172, y: 85 });
+
+    const overlay = composeOverlayMatrix({
+      trackSize: { width: 320, height: 180 },
+      videoSize: { width: 1280, height: 720 },
+      viewportSize: { width: 400, height: 400 },
+      refToTrack,
+    });
+    expect(overlay).not.toBeNull();
+    if (overlay) expect(projectNormalizedOverlayPoint(center, crop, overlay, region)).toEqual({ x: 165, y: 156.25 });
+  });
+
+  it('C01 v2: rejects invalid ROI bounds and positions instead of clamping', () => {
+    const crop = { width: 320, height: 180 };
+    const region = { left: 20, top: 10, width: 200, height: 100 };
+    const identity = translationMatrix(0, 0);
+    for (const invalid of [
+      { ...region, left: -1 },
+      { ...region, top: Number.NaN },
+      { ...region, width: 0 },
+      { ...region, width: 301 },
+      { ...region, height: 171 },
+    ]) {
+      expect(projectNormalizedOverlayPoint({ u: 0.5, v: 0.5 }, crop, identity, invalid)).toBeNull();
+    }
+    expect(projectNormalizedOverlayPoint({ u: 1.01, v: 0.5 }, crop, identity, region)).toBeNull();
+    expect(projectNormalizedOverlayPoint({ u: 1, v: 1 }, crop, identity, region)).toEqual({ x: 220, y: 110 });
+  });
 });
 
 describe('C01: 1,000 seeded random contain round trips', () => {
   it('keeps round-trip error below 0.5 CSS px across portrait, landscape, and DPRs', () => {
     const rand = mulberry32(20261228);
-    const dprs = [1, 1.5, 2, 2.75, 3];
+    const dprs = [1, 1.25, 1.5, 2, 2.75, 3];
 
     for (let i = 0; i < 1000; i++) {
       const source = {
         width: 320 + Math.floor(rand() * 1600),
         height: 320 + Math.floor(rand() * 1600),
       };
+      if (i % 2 === 1) [source.width, source.height] = [source.height, source.width];
       const rect = {
         left: Math.floor(rand() * 100),
         top: Math.floor(rand() * 100),

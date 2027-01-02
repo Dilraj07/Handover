@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_CONTROL_JSON_BYTES,
+  MAX_MARKS,
   decodeControlMessage,
   isAllowedControlSender,
 } from './protocol.js';
@@ -94,6 +95,19 @@ describe('peer control protocol v1', () => {
     expect(isAllowedControlSender('ref.begin', 'helper')).toBe(false);
     expect(isAllowedControlSender('hello', 'learner')).toBe(true);
     expect(isAllowedControlSender('hello', 'helper')).toBe(true);
+  });
+
+  it('accepts bounded mark snapshots and rejects an oversized list or an unsupported color', () => {
+    const mark = { kind: 'circle', color: 'teal', tip: [0.5, 0.5] };
+    const snapshot = { refId: REF_ID, rev: 1, tracking: 'locked', lastActionId: ACTION_ID };
+    const decode = (marks: unknown[]) => decodeControlMessage(JSON.stringify({
+      v: 1, kind: 'marks.state', epoch: 1, seq: 1, body: { ...snapshot, marks },
+    }));
+    expect(decode(Array.from({ length: MAX_MARKS }, () => mark)).ok).toBe(true);
+    expect(decode(Array.from({ length: MAX_MARKS + 1 }, () => mark)).ok).toBe(false);
+    expect(decode([{ ...mark, color: 'chartreuse' }]).ok).toBe(false);
+    expect(isAllowedControlSender('marks.add', 'learner')).toBe(false);
+    expect(isAllowedControlSender('marks.state', 'helper')).toBe(false);
   });
 
   it('rejects oversized control JSON, wrong version, zero-length arrow, and seq 0', () => {

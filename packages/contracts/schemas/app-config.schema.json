@@ -44,6 +44,38 @@
         "true",
         "false"
       ]
+    },
+    "ENABLE_GUIDANCE_V2": {
+      "default": "false",
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "ENABLE_LIVE_SELECTION": {
+      "default": "false",
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "ENABLE_OBJECT_TRACKING": {
+      "default": "false",
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
+    },
+    "ENABLE_GUIDANCE_ACTIONS": {
+      "default": "false",
+      "type": "string",
+      "enum": [
+        "true",
+        "false"
+      ]
     }
   },
   "required": [

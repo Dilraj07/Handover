@@ -16,4 +16,15 @@ The initial specification establishes five core decisions in [docs/spec/15-refer
 
 ## Recorded ADRs
 
-_No post-spec ADRs recorded yet._
+- [0001 — Discard late media grants](0001-cancel-pending-capture.md)
+- [0002 — Pause the learner camera at the source](0002-pause-learner-camera.md)
+- [0003 — Let the learner opt in to background camera use](0003-background-camera-opt-in.md)
+- [0004 — Keep an active learner camera on across tab switches](0004-keep-active-camera-on.md)
+- [0005 — Keep fresh optical flow during a descriptor refresh miss](0005-tracking-refresh-fallback.md)
+- [0006 — Negotiate multiple marks on a reference](0006-multiple-marks.md)
+- [0007 — Confirm the appearance of each marked target](0007-confirm-target-appearance.md)
+- [0008 — Track marked targets that move relative to the panel](0008-track-moving-target-patches.md)
+- [0009 — Allow a local target lock without a panel match](0009-local-target-lock-without-panel.md)
+- [0010 — Negotiate guidance capabilities outside v1 signaling](0010-negotiate-guidance-capabilities-out-of-band.md)
+- [0011 — Verify the v2 hello alongside the still workflow](0011-probe-v2-on-a-separate-peer-channel.md)
+- [0012 — Keep selection history in the vision worker](0012-keep-selection-history-in-the-worker.md)

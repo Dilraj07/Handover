@@ -11,9 +11,9 @@
  *       - <html lang="en">, non-empty <title>, single <h1>
  *       - skip link reachable via first Tab press
  *       - every button/link has a non-empty accessible name
- *       - zero horizontal overflow at 1440x900, 390x844 (mobile portrait), and 720x450 (200% zoom)
+ *       - zero horizontal overflow at desktop, mobile portrait, and 200% zoom widths
  *       - keyboard navigation reaches and opens SessionWorkspace cleanly
- *   - prefers-reduced-motion: reduce pauses marquee/aura animations and keeps hero eyebrow static
+ *   - solid headline accents, unframed transparent art, and reduced-motion support
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -27,6 +27,7 @@ const mime = {
   '.css': 'text/css; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
 };
 
@@ -141,6 +142,75 @@ try {
   if (a11y.unlabeled.length > 0) failures.push(`Unlabeled controls: ${a11y.unlabeled.join('; ')}`);
   if (a11y.imgsMissingAlt.length > 0) failures.push(`Images missing alt: ${a11y.imgsMissingAlt.join('; ')}`);
 
+  const design = await page.evaluate(() => {
+    const title = document.querySelector('.hero-title');
+    const accent = title?.querySelector('.hero-title-accent');
+    const firstLine = title?.querySelector('.hero-title-line');
+    const target = accent?.querySelector('.hero-title-target');
+    const eyebrow = document.querySelector('.eyebrow');
+    const contours = document.querySelector('.hero-contours');
+    const art = document.querySelector('.hero-marble-img');
+    const hero = document.querySelector('.hero');
+    const header = document.querySelector('.topbar--landing');
+    const headerBar = header?.querySelector('.topbar-pill');
+    const copy = document.querySelector('.hero-copy');
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    let transparentCorner = false;
+    if (context && art?.complete && art.naturalWidth > 0) {
+      context.drawImage(art, 0, 0);
+      transparentCorner = context.getImageData(0, 0, 1, 1).data[3] === 0;
+    }
+    const artContainer = art?.parentElement;
+    return {
+      gradientText: [...document.querySelectorAll('main *')].filter((element) => {
+        const style = getComputedStyle(element);
+        return style.backgroundClip === 'text' && style.backgroundImage.includes('gradient(');
+      }).length,
+      heroAccent: accent ? getComputedStyle(accent).color : 'missing',
+      eyebrowColor: eyebrow ? getComputedStyle(eyebrow).color : 'missing',
+      staggeredHeadline: Boolean(firstLine && accent && getComputedStyle(firstLine).animationName !== 'none' &&
+        getComputedStyle(accent).animationName !== 'none' &&
+        parseFloat(getComputedStyle(accent).animationDelay) > parseFloat(getComputedStyle(firstLine).animationDelay)),
+      animatedBrackets: Boolean(target && ['::before', '::after'].every((pseudo) => {
+        const style = getComputedStyle(target, pseudo);
+        return style.content === '""' && style.animationName !== 'none' && style.animationIterationCount === '1';
+      })),
+      hasPrincipleMarkers: [...document.querySelectorAll('.landing-principles li')].some(
+        (item) => !['none', 'normal'].includes(getComputedStyle(item, '::before').content),
+      ),
+      continuousBackground: Boolean(hero && header && headerBar && [header, headerBar].every(
+        (element) => getComputedStyle(element).backgroundColor === getComputedStyle(hero).backgroundColor,
+      )),
+      centeredCopyAboveArt: Boolean(copy && art && getComputedStyle(copy).textAlign === 'center' &&
+        copy.getBoundingClientRect().bottom <= art.getBoundingClientRect().top),
+      heroActions: hero?.querySelectorAll('a[href], button').length,
+      transparentCorner,
+      artContainerBackground: artContainer ? getComputedStyle(artContainer).backgroundColor : 'missing',
+      contourMotion: contours ? getComputedStyle(contours).animationName : 'missing',
+      contourIterations: contours ? getComputedStyle(contours).animationIterationCount : 'missing',
+    };
+  });
+  if (design.gradientText > 0) failures.push(`${design.gradientText} landing elements use gradient text`);
+  if (design.heroAccent !== 'rgb(78, 205, 196)' || design.eyebrowColor !== 'rgb(255, 107, 107)') {
+    failures.push('Expected the Handover teal headline and coral eyebrow');
+  }
+  if (!design.staggeredHeadline || !design.animatedBrackets) failures.push('Expected staggered headline lines and a finite bracket animation');
+  if (!(await page.getByRole('heading', { name: 'Point once. Stay locked.', exact: true }).isVisible())) {
+    failures.push('Expected an intact accessible hero headline');
+  }
+  if (design.hasPrincipleMarkers) failures.push('Expected marker-free feature highlights');
+  if (!design.continuousBackground) failures.push('Expected one background behind the navbar and hero');
+  if (!design.centeredCopyAboveArt || design.heroActions !== 1) {
+    failures.push('Expected a centered hero above the artwork with a single action');
+  }
+  if (!design.transparentCorner || design.artContainerBackground !== 'rgba(0, 0, 0, 0)') {
+    failures.push('Expected transparent hero artwork on a clear container');
+  }
+  if (['none', 'missing'].includes(design.contourMotion) || design.contourIterations !== '1') {
+    failures.push('Expected a finite hero contour animation');
+  }
+
   // First Tab lands on skip link
   await page.keyboard.press('Tab');
   const firstFocus = await page.evaluate(() => ({
@@ -156,6 +226,7 @@ try {
     { name: 'desktop-1440', width: 1440, height: 900 },
     { name: 'zoom-200pct-720', width: 720, height: 450 },
     { name: 'mobile-390', width: 390, height: 844 },
+    { name: 'narrow-320', width: 320, height: 640 },
   ]) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await page.waitForTimeout(150);
@@ -165,13 +236,19 @@ try {
     }
   }
 
-  // Open SessionWorkspace via real button click & verify calm notices exist
+  // Verify the mobile navigation and open SessionWorkspace from both start controls.
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'How it works' }).click();
+  if (new URL(page.url()).hash !== '#how') failures.push('Mobile navigation did not reach #how');
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Start help session' }).press('Enter');
+  const workspace = page.getByRole('region', { name: /Active Handover session/i });
+  if (!(await workspace.isVisible())) failures.push('Hero CTA did not open the workspace with Enter');
+  await page.getByRole('button', { name: 'Back home' }).click();
   await page.getByRole('button', { name: /Start session/i }).click();
   await page.waitForTimeout(200);
-  const wsVisible = await page.getByRole('region', { name: /Active Handover session/i }).isVisible();
+  const wsVisible = await workspace.isVisible();
   if (!wsVisible) failures.push('SessionWorkspace did not open from Start session button');
-  const wsText = await page.getByRole('region', { name: /Active Handover session/i }).innerText();
+  const wsText = await workspace.innerText();
   if (!/not for medical, electrical, vehicle, or emergency guidance/i.test(wsText)) {
     failures.push('SessionWorkspace missing scope/safety notice');
   }
@@ -211,12 +288,20 @@ try {
   await rmPage.goto(origin, { waitUntil: 'networkidle' });
   await rmPage.waitForTimeout(200);
   const rm = await rmPage.evaluate(() => {
-    const marquee = document.querySelector('.marquee-track');
-    const marqueeAnim = marquee ? getComputedStyle(marquee).animationName : 'missing';
-    const eyebrow = (document.querySelector('.cycling-typewriter')?.getAttribute('aria-label') || '').trim();
-    return { marqueeAnim, eyebrow };
+    const contours = document.querySelector('.hero-contours');
+    const contourMotion = contours ? getComputedStyle(contours).animationName : 'missing';
+    const eyebrow = (document.querySelector('.eyebrow')?.textContent || '').trim();
+    const titleLines = [...document.querySelectorAll('.hero-title-line')];
+    const target = document.querySelector('.hero-title-target');
+    const staticHeadline = titleLines.length === 2 && titleLines.every((line) => getComputedStyle(line).animationName === 'none');
+    const staticBrackets = Boolean(target && ['::before', '::after'].every((pseudo) => {
+      const style = getComputedStyle(target, pseudo);
+      return style.animationName === 'none' && style.content === '""';
+    }));
+    return { contourMotion, eyebrow, staticHeadline, staticBrackets };
   });
-  if (rm.marqueeAnim !== 'none') failures.push(`Expected marquee animationName "none" under reducedMotion, got "${rm.marqueeAnim}"`);
+  if (rm.contourMotion !== 'none') failures.push(`Expected no contour animation under reduced motion, got "${rm.contourMotion}"`);
+  if (!rm.staticHeadline || !rm.staticBrackets) failures.push('Expected a static headline and brackets under reduced motion');
   if (!rm.eyebrow) failures.push('Expected static hero eyebrow text under reducedMotion');
   await rmContext.close();
 
@@ -227,6 +312,7 @@ try {
 
   console.log('U01 + P01 audit report:', JSON.stringify({
     a11y,
+    design,
     firstFocus,
     storage,
     reducedMotion: rm,

@@ -9,6 +9,8 @@ Self-hosted OpenCV.js WASM distribution recipe, license inventory, and integrity
 - **Unpacked size:** `11.78 MiB` (under Cloudflare Workers 25 MiB per-file static asset limit)
 - **Self-hosting rule:** never load OpenCV.js from an external CDN. Serve with `application/wasm` MIME type where standalone `.wasm` is emitted.
 
+The web build verifies the pinned input and replaces the Emscripten glue's dynamic invokers with static closures. It emits `/cv/opencv.js` and the upstream license at `/cv/LICENSE.txt`. The build output has its own digest in `npm run test:release`. The tracking worker runs with the existing `wasm-unsafe-eval` permission for WebAssembly compilation.
+
 ## Required Exports (Verified by A1 Probe)
 
 Per [docs/spec/07-tracking.md](../../docs/spec/07-tracking.md):

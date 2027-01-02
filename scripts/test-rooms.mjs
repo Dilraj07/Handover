@@ -145,6 +145,94 @@ async function createRoom(baseUrl, ip) {
   return { ...data, cookie: extractCookiePair(res) };
 }
 
+async function verifyGuidanceCapabilities(baseUrl) {
+  const cases = [[false, false], [true, false], [false, true], [true, true]];
+  for (const [index, [learnerV2, helperV2]] of cases.entries()) {
+    const learner = await createRoom(baseUrl, `192.0.2.${index + 1}`);
+    const roomUrl = `${baseUrl}/api/v1/rooms/${learner.roomId}`;
+    const redeem = await fetch(`${roomUrl}/redeem`, {
+      method: 'POST',
+      headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inviteSecret: learner.inviteSecret }),
+    });
+    assert.equal(redeem.status, 201);
+    const helper = { ...await redeem.json(), cookie: extractCookiePair(redeem) };
+    const headers = (member) => ({ Origin: baseUrl, Cookie: member.cookie, 'X-CSRF': member.csrf });
+    const capabilitiesUrl = `${roomUrl}/guidance-capabilities`;
+    const read = (member) => fetch(capabilitiesUrl, { headers: headers(member) });
+    const offer = (member, epoch, features, overrides) => fetch(capabilitiesUrl, {
+      method: 'PUT',
+      headers: { ...headers(member), 'Content-Type': 'application/json', ...overrides },
+      body: JSON.stringify({ epoch, supportedGuidanceVersions: [1, 2], features }),
+    });
+
+    assert.equal((await fetch(capabilitiesUrl)).status, 401, 'capabilities require room membership');
+    assert.equal((await read(helper)).status, 403, 'pending helpers cannot discover capabilities');
+    const decision = await fetch(`${roomUrl}/decision`, {
+      method: 'POST',
+      headers: { ...headers(learner), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pendingId: helper.pendingId, approve: true }),
+    });
+    assert.equal(decision.status, 200);
+    const { epoch } = await decision.json();
+    const learnerSocket = await openRoomSocket(baseUrl, learner.roomId, learner.cookie, baseUrl);
+    const helperSocket = await openRoomSocket(baseUrl, learner.roomId, helper.cookie, baseUrl);
+
+    if (learnerV2) assert.equal((await offer(learner, epoch, ['liveSelection', 'objectTracking', 'actions'])).status, 200);
+    if (helperV2) assert.equal((await offer(helper, epoch, ['liveSelection', 'actions'])).status, 200);
+    const v2Common = learnerV2 && helperV2;
+    for (const member of [learner, helper]) {
+      const res = await read(member);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(await res.json(), {
+        epoch,
+        commonGuidanceVersion: v2Common ? 2 : 1,
+        commonFeatures: v2Common ? ['liveSelection'] : [],
+      });
+    }
+    for (const socket of [learnerSocket, helperSocket]) {
+      const state = await socket.nextMessage();
+      assert.deepEqual(Object.keys(state.body).sort(), ['expiresAt', 'state']);
+      assert.equal(state.kind, 'state');
+      socket.ws.send(JSON.stringify({ v: 1, kind: 'ping', epoch, seq: 1, body: {} }));
+      assert.equal((await socket.nextMessage()).kind, 'pong', 'legacy signaling receives only legacy records');
+    }
+
+    if (v2Common) {
+      assert.equal((await offer(helper, epoch, ['liveSelection'], { 'X-CSRF': 'invalid' })).status, 403);
+      assert.equal((await offer(helper, epoch, ['liveSelection'], { Origin: 'https://other.example' })).status, 403);
+      assert.equal((await offer(helper, epoch, [0])).status, 400);
+      assert.equal((await offer(helper, epoch, ['actions', 'liveSelection'])).status, 200, 'identical offers can be retried');
+      assert.equal((await offer(helper, epoch, ['liveSelection', 'objectTracking'])).status, 409, 'offers are fixed within an epoch');
+      const oversized = await fetch(capabilitiesUrl, {
+        method: 'PUT',
+        headers: { ...headers(helper), 'Content-Type': 'application/json' },
+        body: ' '.repeat(513),
+      });
+      assert.equal(oversized.status, 413);
+      const replacement = await openRoomSocket(baseUrl, learner.roomId, helper.cookie, baseUrl);
+      const reset = await learnerSocket.nextMessage();
+      assert.equal(reset.kind, 'reset');
+      assert.equal(reset.epoch, epoch + 1);
+      assert.equal((await offer(helper, epoch, ['liveSelection'])).status, 409, 'old-epoch offers are rejected');
+      const current = await read(learner);
+      assert.deepEqual(await current.json(), { epoch: reset.epoch, commonGuidanceVersion: 1, commonFeatures: [] });
+      const allFeatures = ['liveSelection', 'objectTracking', 'actions'];
+      assert.equal((await offer(learner, reset.epoch, allFeatures)).status, 200);
+      const renegotiated = await offer(helper, reset.epoch, allFeatures, { 'X-Guidance-Features': allFeatures.join(',') });
+      assert.equal(renegotiated.status, 200);
+      assert.deepEqual(await renegotiated.json(), {
+        epoch: reset.epoch, commonGuidanceVersion: 2, commonFeatures: ['liveSelection', 'objectTracking'],
+      }, 'the default-off action switch takes precedence over both offers');
+      replacement.ws.close();
+    }
+
+    assert.equal((await fetch(roomUrl, { method: 'DELETE', headers: headers(learner) })).status, 200);
+  }
+  console.log('PASS: P01 capabilities matrix covered four pairings and a fresh epoch with v1 signaling intact');
+}
+
 async function main() {
   const port = await findFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -162,6 +250,9 @@ async function main() {
       String(port),
       '--var',
       `APP_ORIGIN:${baseUrl}`,
+      '--var', 'ENABLE_GUIDANCE_V2:true',
+      '--var', 'ENABLE_LIVE_SELECTION:true',
+      '--var', 'ENABLE_OBJECT_TRACKING:true',
       '--show-interactive-dev-session=false',
     ],
     {
@@ -418,10 +509,11 @@ async function main() {
     learner2Ws.ws.close();
     learner5Ws.ws.close();
 
+    await verifyGuidanceCapabilities(baseUrl);
     console.log(`PASS: test:rooms (baseline + R01–R05 verified against real local Wrangler at ${baseUrl})`);
   } catch (err) {
     console.error('FAIL: test:rooms failed.');
-    console.error(logs.join(''));
+    console.error(logs.join('').replace(/(\/api\/v[12]\/rooms\/|\/join\/)[a-z0-9-]+/gi, '$1[redacted]'));
     throw err;
   } finally {
     await stopChild(child);

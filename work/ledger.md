@@ -21,8 +21,8 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 | A3 | Contracts | A0 | `verified` | Implement schemas in `04-rooms.md` and `06-protocol.md`, bounded decoding, golden round trips and malicious-input rejection. Freeze v1. |
 | A4 | Rooms | A3 | `verified` | Implement Worker and SQLite-backed room object, consent, expiry, single-use redemption, socket role checks, cleanup and reconnect. Pass R tests. |
 | A5 | RTC | A2, A4 | `verified` | Join and call through actual signaling, learner-only video, two-way optional audio, direct and forced relay tests, reconnect and teardown. *(Desktop E2E direct-connect + reconnect verified; real phone + TURN relay tests remain open.)* |
-| A6 | Client | A1, A3, A5 | `verified` | Exact still transfer and arrow, responsive coordinate transforms, ack, clear and stale reference cases. Verify C tests before enabling tracking. *(C02–C05 verified; calm static `SessionWorkspace`, `CornerSelector`, and `ArrowCanvasEditor` built. Live browser C02/C04 E2E + phone test remain open.)* |
-| A7 | Vision | A1, A6 | `verified` | Track, lose, recover and re-anchor. Run V tests on known transforms and real phones. No drift hidden by UI smoothing. *(Desktop Chromium OpenCV.js worker V01–V05 passed; real phone clips, 30-min endurance, and self-hosted `/cv/opencv.js` staging provisioning remain open.)* |
+| A6 | Client | A1, A3, A5 | `verified` (local) | C02–C05 regression checks and the desktop workspace flow cover still transfer, editing, acknowledgements, undo and clear. Physical-device verification remains open. |
+| A7 | Vision | A1, A6 | `verified` (desktop) | Desktop Chromium covers tracking, loss, recovery and the bundled same-origin OpenCV loader. Real phone clips, the 30-minute endurance run and staging asset verification remain open. |
 | A8 | Integrator | A7 | `verified` | Accessibility, privacy, cleanup, performance and end-to-end field run. Deploy approved staging artifact, execute M1 gates. *(Desktop U01/P01 CSP & storage audit, license inventory, CI wiring, and staging checklist complete; actual staging deploy, TURN relay, and two-device physical pilot remain open.)* |
 | B1 | Tutorial | A6, A7 | `unstarted` | Private local step recorder, consent, export, safe import and second-copy replay. Verify with helper disconnected. |
 | B2 | Cloud | B1 | `unstarted` | Optional authenticated Go API, PostgreSQL, object storage, task worker and retention. Verify concurrency, deletion and recovery. |
@@ -34,8 +34,8 @@ Empty fields are unknown — never passes. Keep private raw footage out of Git; 
 
 | Milestone | Required proof | Status |
 |---|---|---|
-| A1/A2 risk check | Worker exports, photo alignment, camera and real RTC exchange | `unstarted` |
-| A6 | R and C tests, reliable exact still and audio/video | `unstarted` |
+| A1/A2 risk check | Worker exports, photo alignment, camera and real RTC exchange | Desktop WASM and WebRTC verified. A real photo pair and physical camera checks remain open. |
+| A6 | R and C tests, reliable exact still and audio/video | Verified in local desktop automation. |
 | M1 limited pilot | A7/A8, all R/M/C/V/U/P checks relevant to scope, two real devices, documented failures and rollback | `unstarted` |
 | M1 network-ready | Forced TURN and cross-network runs plus monitored quota policy | `unstarted` |
 | M2 | T tests, second device and a different physical copy, helper offline | `unstarted` |
@@ -172,4 +172,200 @@ Sanitized output paths and reproducible inputs: work/evidence/A8/2026-12-29/summ
 Threshold, observed value, sample size, rejected samples and why: externalRequests=0, cspViolations=0, consoleErrors=0, pageErrors=0, localStorage/sessionStorage/cookie/CacheStorage/IndexedDB all empty, overflow <=1px at 1440/720/390, first Tab=skip-link, reducedMotion marquee=none.
 Remaining privacy, performance or platform risks: Real Cloudflare staging deploy, HTTPS+HSTS check, self-hosted /cv/opencv.js provisioning, TURN relay (M03), two physical devices, human-labeled vision corpus, 30-min run, and manual TalkBack/VoiceOver remain open gates.
 Status and next unblocked action: verified (desktop automated U01/P01 + readiness docs). Next unblocked work: B1 (M2 local private tutorial recording/export/import/replay) OR authorized M1 staging & physical device pilot.
+```
+
+```text
+Ticket / owner / date: Landing redesign / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 / uncommitted landing-page diff / dist 13 files, 3103620 bytes, index-BhWdj_7W.js SHA-256 f7de149b97ee7289..., index-CDsTjj6f.css SHA-256 bbf85b704ded29a5...
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used the existing locked install.
+Reproduced failure or acceptance test: Baseline browser audit reported 38 gradient text elements. The local draft with framed artwork failed the new transparent corner and container check.
+Implementation and trade-off: Solid Handover coral and teal, mixed sans and serif typography, finite hero contour motion, unframed transparent artwork, and static highlights in place of the scrolling banners.
+Commands run, exit codes, passed/failed/skipped counts: npm --workspace=@handover/web run build (0); npm run test:a11y (1 on baseline, 1 on framed draft); npm run verify (0, 20 unit files and 71 tests passed, 11 schemas match, rooms baseline and R01–R05, WASM 8 exports, V01–V05, WebRTC, E2E, U01/P01, 13 release files passed); git diff --check (0).
+Real devices, network, server profile, browser and OS: Desktop Chromium on Windows 10, local production CSP and local Wrangler, direct-connect only.
+Sanitized output paths and reproducible inputs: work/evidence/landing-redesign/2026-12-29/summary.md; local screenshots in test-results/landing-redesign/.
+Threshold, observed value, sample size, rejected samples and why: Zero gradient text elements in the final audit, hero accent #4ecdc4 and eyebrow #ff6b6b, transparent image corner and container, one contour animation iteration and none under reduced motion, overflow <=1px at four widths, zero browser-audit CSP or external requests.
+Remaining privacy, performance or platform risks: Physical mobile and manual screen-reader review remain open. Live HTTPS, TURN and staging gates were outside this visual ticket.
+Status and next unblocked action: verified locally. Ready for landing-page design review.
+```
+
+```text
+Ticket / owner / date: Centered landing and headline motion / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 plus the earlier uncommitted landing refresh / current working-tree diff / 13 dist files, 3104383 bytes, index-DsZ6Xhwf.js SHA-256 be308acf2e6f4f36..., index-DQmnJiwl.css SHA-256 98f972a0309b656d...
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used the existing locked install.
+Reproduced failure or acceptance test: The baseline audit found feature markers, a mismatched navbar background, and two hero actions beside the art. The centered intermediate build failed the additional headline-effect assertion before the stagger and brackets were added.
+Implementation and trade-off: Flattened the landing navbar onto the hero surface, centered the headline and one action above the art, removed the feature markers, and added a finite stagger and coral registration brackets around the final word.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:a11y (baseline 1, final 0); node --input-type=module with added headline-effect assertion (intermediate 1); npm --workspace=@handover/web run build (0); npm run verify (0, 20 unit files and 71 tests, 11 contract schemas, rooms baseline and R01–R05, WASM 8 exports, V01–V05, WebRTC, E2E, U01/P01, 13 release files); git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop Chromium with four viewport widths, local production CSP and local Wrangler on direct connectivity.
+Sanitized output paths and reproducible inputs: work/evidence/landing-centered/2026-12-29/summary.md and ignored local screenshots in test-results/landing-centered/.
+Threshold, observed value, sample size, rejected samples and why: Identical hero and header surfaces, zero markers or gradient text, one hero action, overflow <=1px at 320, 390, 720 and 1440 CSS pixels, accessible intact heading, static title and brackets in reduced-motion mode.
+Remaining privacy, performance or platform risks: Physical mobile and manual screen-reader reviews remain open.
+Status and next unblocked action: verified locally. Ready for visual review.
+```
+
+```text
+Ticket / owner / date: A8 capture teardown / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 plus the existing landing changes / uncommitted capture lifecycle diff / dist 13 files, 3104875 bytes, index-DmY5wfhp.js SHA-256 71a5317412107673...
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used the existing locked install.
+Reproduced failure or acceptance test: Camera and microphone grants delivered after cleanup replaced newer tracks. Stopping camera capture during a pending grant also allowed the relaxed camera retry to start.
+Implementation and trade-off: Invalidate pending grants independently for video and audio. Stop late tracks on delivery, skip cancelled retries, and avoid creating a learner room if capture stopped while the preview was starting. See ADR 0001.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:unit -- apps/web/src/media/capture.test.ts (baseline 1 with 3 failures, final 0 with 6 passed); npm run verify completed check (20 files, 74 tests, 11 schemas) before interruption during build. Resumed npm run build, npm run test:rooms (baseline and R01–R05), npm run test:vision (8 exports), npm run test:tracking (V01–V05), npm run test:webrtc, npm run test:e2e, npm run test:a11y, and npm run test:release (13 assets), all 0. git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop Chromium with isolated fake media and local Wrangler. The WebRTC E2E test used direct connectivity.
+Sanitized output paths and reproducible inputs: work/evidence/A8-capture-teardown/2026-12-29/summary.md.
+Threshold, observed value, sample size, rejected samples and why: Late Chromium camera track changed from live to ended and was never assigned as active. Unit tests verified both video and audio races and the cancelled constraint retry. No physical gate was exercised.
+Remaining privacy, performance or platform risks: Background camera pause and explicit resume, production OpenCV loader packaging, and the physical HTTPS and TURN pilot remain open.
+Status and next unblocked action: verified locally for late-grant teardown. Continue M1 workspace pause/resume and release-compatible loader packaging before pilot.
+```
+
+```text
+Ticket / owner / date: A8 camera pause and resume / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 plus earlier working-tree changes / uncommitted camera pause diff / dist 13 files, 3109131 bytes, index-6t41g3bV.js SHA-256 5ff250b8563676c8...
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113, Wrangler 4.172.1. Used the existing locked install.
+Reproduced failure or acceptance test: Initial npm run test:e2e exited 1 when a connected learner's controller had no pause operation.
+Implementation and trade-off: Stop the current camera track and cancel pending grants on manual pause or visibility loss. Detach the track and set the existing video transceiver inactive. Require explicit visible resume and a new still. Cancel the previous reference using v1 ref.cancel. See ADR 0002.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:e2e (baseline 1, final 0 in both controller and production-workspace coverage); npm run test:unit -- apps/web/src/draw/referenceTransfer.test.ts apps/web/src/media/capture.test.ts (0, 11 tests); npm run lint (0); npm --workspace=@handover/web run typecheck (0); npm run verify (0, 75 unit tests in 20 files, 11 schemas, web and Worker dry builds, rooms R01–R05, WASM probe, V01–V05, WebRTC, E2E, U01/P01, 13 release assets); git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop Chromium, isolated synthetic media, and local Wrangler with direct WebRTC. Visibility transition simulated in the controller test.
+Sanitized output paths and reproducible inputs: work/evidence/A8-camera-pause/2026-12-29/summary.md.
+Threshold, observed value, sample size, rejected samples and why: The previous local track ended. The helper receiver muted and its workspace preview hid. Foreground return and room reconnect left capture off. Explicit resume restored video. The previous still was cleared, did not return after resume, and a fresh capture was available. In-flight digest cancellation preserved the replacement reference.
+Remaining privacy, performance or platform risks: The physical-phone M05 gate, release-compatible OpenCV loader packaging, and authorized HTTPS/TURN pilot remain open.
+Status and next unblocked action: Pausing and explicit resume verified locally. Package the same-origin tracking loader under the existing script policy before the M1 pilot.
+```
+
+```text
+Ticket / owner / date: A8 and A6 workspace handoff / Integrator / 2026-12-29
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 / uncommitted workspace, local capture port, browser regression, and docs diff on the existing working tree.
+Environment and exact installation commands: Windows, Node v22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used existing locked dependencies.
+Reproduced failure or acceptance test: Laptop report of repeated pause, misplaced corners, and failed still transfer. Baseline browser regression failed on the first marker.
+Implementation and trade-off: Session-only background camera opt-in under ADR 0003, aligned corner image and overlay, actual encoded dimensions, and still retry after a send error.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:e2e (1 baseline marker failure, 0 focused run after fixes); npm run verify (0 final, 75 unit tests across 20 files, 11 schemas, 13 release assets, room, vision, tracking, WebRTC, workspace, accessibility, and privacy suites); git diff --check (0).
+Real devices, network, server profile, browser and OS: Local Windows desktop, isolated browser contexts, synthetic test camera, local Wrangler, direct WebRTC.
+Sanitized output paths and reproducible inputs: work/evidence/workspace-handoff/2026-12-29/summary.md
+Threshold, observed value, sample size, rejected samples and why: All four marker centers within 2 CSS pixels of their input. One injected send failure recovered on a retry of the same still. Helper confirmed receipt and the sent arrow.
+Remaining privacy, performance or platform risks: Physical Alt+Tab and webcam, phone, HTTPS, and TURN were not exercised in this run.
+Status and next unblocked action: Verified locally. Retest using a real laptop webcam and separate browser profiles before the physical pilot.
+```
+
+```text
+Ticket / owner / date: A7–A8 bundled tracking and paused-room recovery / Integrator / 2026-12-29
+Base revision / change identifier: 9664b8421888f119749e5983268d4ce17041b9f5 / uncommitted loader, workspace, and browser test diff on the existing working tree.
+Environment and exact installation commands: Windows and Node v22.14.0. Used existing locked dependencies.
+Reproduced failure or acceptance test: The existing dist lacked /cv/opencv.js. The laptop report showed a paused learner and an approved helper with stale waiting text.
+Implementation and trade-off: Bundle a pinned OpenCV loader using static Embind wrappers under the existing script policy. Queue the first reference until the worker is ready. Derive helper approval feedback from room state. Keep the already-active camera on across switches as requested under ADR 0004.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:e2e and node scripts/test-tracking.mjs (1 each, disk-full errors before tests); first npm run verify after cleanup (1, missing expected worker CSP header); focused npm run test:e2e after response fix (0); final npm run verify (0, 75 tests in 20 files, 11 schemas, 15 release assets, room, vision, tracking, WebRTC, workspace, accessibility, and privacy suites); final camera change typechecked and built with npm --workspace=@handover/web run typecheck and npm --workspace=@handover/web run build (0 each) before the browser and release checks; git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, Chromium 159.0.8154.113, synthetic browser test camera, simulated visibility changes, and local Wrangler with direct WebRTC.
+Sanitized output paths and reproducible inputs: work/evidence/bundled-tracking/2026-12-29/summary.md
+Threshold, observed value, sample size, rejected samples and why: Eight of eight required OpenCV exports, plus color conversion, ORB and matching under a VM with string code generation disabled.
+Remaining privacy, performance or platform risks: Real webcam and switches, physical phones, trusted HTTPS, and TURN require verification.
+Status and next unblocked action: Verified with local Chromium. Retest with a real laptop webcam and separate browser profiles before the physical pilot.
+```
+
+```text
+Ticket / owner / date: A6–A8 guidance tools / Integrator / 2026-12-29
+Base revision / change identifier: 9664b8421888f119749e5983268d4ce17041b9f5 / uncommitted contracts, vision, workspace, audio, and test diff on the existing working tree.
+Environment and exact installation commands: Windows, Node v22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used existing locked dependencies.
+Reproduced failure or acceptance test: npm run test:tracking (1 before the fix) reproduced one missed refresh discarding valid target tracks during a two-pixel movement.
+Implementation and trade-off: Bounded refresh fallback with existing safety gates, per-mark live support, negotiated marks with v1 compatibility, and explicit two-way microphone controls. See ADRs 0005 and 0006.
+Commands run, exit codes, passed/failed/skipped counts: npm run contracts:gen (0, 11 schemas); npm run test:tracking (0 focused after fix); npm run verify (0 final, 77 tests in 20 files, 11 schemas, 15 release assets, all browser and build suites); git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop with isolated Chromium contexts, synthetic media, and local Wrangler direct WebRTC.
+Sanitized output paths and reproducible inputs: work/evidence/guidance-tools/2026-12-29/summary.md
+Threshold, observed value, sample size, rejected samples and why: Two-pixel nudge during a missed refresh stayed under 2 px target error. Tracking tests hid a covered mark independently of another visible mark. Workspace verified three simultaneous mark types, undo, clear, and explicit microphone enable and local track shutdown in both directions.
+Remaining privacy, performance or platform risks: Real laptop clipping and lighting, physical microphone playback, phones, trusted HTTPS, and TURN require verification.
+Status and next unblocked action: Verified on desktop automation. Retest the originally reported laptop pose and edge framing with the physical camera.
+```
+
+```text
+Ticket / owner / date: A7–A8 moving targets and workspace layout / Integrator / 2026-12-29
+Base revision / change identifier: 9664b8421888f119749e5983268d4ce17041b9f5 / uncommitted tracking, rendering, layout, and tests on existing workspace changes.
+Environment and exact installation commands: Windows, Node v22.14.0, npm 11.5.2, Chromium 159.0.8154.113. Used existing locked dependencies.
+Reproduced failure or acceptance test: Physical report showed a foreground object leaving a background-anchored mark. The synthetic target replacement regression failed before the local check. The integrated 1100 × 660 viewport check also found an editor action below the fold.
+Implementation and trade-off: Validate the target's local luminance, follow distinctive targets through small independent shifts, and hide uncertain marks. Move the capture, send, and audio controls above the media and place the still editor alongside a smaller preview on laptop widths. See ADRs 0007 and 0008.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:tracking (1 before fix, 0 after); npm run verify (1 at initial layout assertion after lint, typecheck, 77 unit tests, 11 schemas, build, room, vision, tracking, and WebRTC passed); after layout fix npm run test:e2e, npm --workspace=@handover/web run build, npm run test:a11y, npm run test:release (15 assets), and git diff --check (all 0).
+Real devices, network, server profile, browser and OS: Windows desktop with local Wrangler and isolated Chromium using synthetic inputs. No user images were saved to test artifacts.
+Sanitized output paths and reproducible inputs: work/evidence/target-follow-and-layout/2026-12-29/summary.md
+Threshold, observed value, sample size, rejected samples and why: One independent movement fixture followed a known 16 px by 14 px shift within 2 tracking pixels. An unrelated replacement was rejected. Capture editor and send, helper editor and preview, and microphone fit at 1100 × 660.
+Remaining privacy, performance or platform risks: Reflective glass, low-texture foregrounds, larger movements, physical webcam and phones remain unverified.
+Status and next unblocked action: Verified for controlled cases. A physical retest can measure how reliably a distinctive detail tracks on the user's object.
+```
+
+```text
+Ticket / owner / date: M1 desktop audit and A6 still-transfer backpressure / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with prior local modifications / uncommitted sender, regression, and audit diff / index-CB5IZsWb.js SHA-256 99686db64a3ccb6b049424f1705f5057b4a647cddc4fc0295159cc4d7a7c88ce.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113, Wrangler 4.172.1. Used the existing locked install.
+Reproduced failure or acceptance test: The C05 sender resumed at 192 bytes after exceeding 256 bytes, ahead of the fixture's 64-byte resume threshold.
+Implementation and trade-off: Wait at or below the low-water mark after entering backpressure. Retain turn yields, cancellation, and the transfer deadline.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:unit -- apps/web/src/draw/referenceTransfer.test.ts (1 with 5 passed and 1 failed before the fix, 0 with 6 passed after). npm run verify (1 at the new regression with 77 passed and 1 failed before the fix, 0 after with 78 passed across 20 files, 11 matching schemas, web and Worker builds, rooms R01–R05, eight WASM exports, tracking V01–V05, WebRTC, workspace E2E, automated U01/P01 and 15 release files). git diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop with isolated Chromium fixtures, local Wrangler, and direct WebRTC.
+Sanitized output paths and reproducible inputs: work/evidence/M1-audit/2027-01-02/summary.md and apps/web/src/draw/referenceTransfer.test.ts.
+Threshold, observed value, sample size, rejected samples and why: One deterministic drain trace resumed at 64 bytes after the fix. The cancellation test still sent zero binary chunks.
+Remaining privacy, performance or platform risks: Physical HTTPS pilot, forced TURN, held-out tracking, 30-minute device check, manual accessibility and privacy review remain open.
+Status and next unblocked action: Verified locally. Add helper-side tracking feedback and the existing v1 reference request to the workspace, with browser coverage for each.
+```
+
+```text
+Ticket / owner / date: A6 helper still request and tracking feedback / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with prior local modifications / uncommitted workspace, browser fixture and evidence diff / index-BoI_8u0e.js SHA-256 79d7554550162a6e4835ee7bebac06120d11f976bee1cc753cdbbf2062771bff.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, Chromium 159.0.8154.113, Wrangler 4.172.1. Used the existing locked install.
+Reproduced failure or acceptance test: The browser test first timed out on the missing request button and later on the missing helper tracking label. An intermediate build exposed a learner layout regression from a request notice that persisted after capture.
+Implementation and trade-off: Wire the existing v1 ref.request and status messages into the workspace. A request only prompts the learner. Status updates apply to the active reference and revision and preserve mark acknowledgements. The request notice reuses the existing status area.
+Commands run, exit codes, passed/failed/skipped counts: npm --workspace=@handover/web run build (0 for both intermediate builds); npm run test:e2e (1 on missing button, 1 on the editor layout regression, 1 on missing tracking indicator); initial npm run verify (1, browser MessageEvent lint error); npx eslint apps/web/src/routes/SessionView.tsx scripts/test-e2e.mjs (1, same lint error); final npm run verify (0, 78 unit tests in 20 files, 11 schemas, web and Worker builds, rooms, WASM, tracking, WebRTC, both E2E flows, automated U01/P01, and 15 release files); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, isolated browser media and worker fixtures, local Wrangler, direct WebRTC.
+Sanitized output paths and reproducible inputs: work/evidence/A6-helper-feedback/2027-01-02/summary.md and scripts/test-e2e.mjs.
+Threshold, observed value, sample size, rejected samples and why: One workspace call verified that the helper request left the camera paused and produced no captured still. A controlled lock, loss, and recovery sequence preserved the existing delivery confirmation and passed the 1100 × 660 layout checks.
+Remaining privacy, performance or platform risks: Phone, approved HTTPS staging, forced TURN, held-out tracking, long-duration device and manual accessibility/privacy checks remain open.
+Status and next unblocked action: Verified locally. Exercise the helper request and tracking recovery in the physical two-device pilot when equipment and authorized deployment are available.
+```
+
+```text
+Ticket / owner / date: Handover v2 R0 and R1 selected-region projection / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with prior local modifications / uncommitted handbook, audit, projection, renderer and tests / index-C9B9Vpg0.js SHA-256 2a925d9014da333eabc3f55e77cf395d38f9a7ef66eae5c189361229664da325.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, existing locked dependencies. tar -tf Handover-v2-Agent-Kit.zip (0); tar -xf Handover-v2-Agent-Kit.zip -C docs (0, 21 files).
+Reproduced failure or acceptance test: The crop-region center projected to (172,85) instead of (132,55) in tracking pixels. An invalid region produced a point instead of being rejected.
+Implementation and trade-off: Project normalized action positions from the decoded crop region when supplied. Keep the full-image path for v1. Reject invalid normalized points and regions outside the crop.
+Commands run, exit codes, passed/failed/skipped counts: npm run verify (0 at baseline, 78 tests across 20 files; 0 after, 81 tests across 21 files, 11 matching schemas, builds and desktop integration and release suites); npm run test:unit -- packages/geometry/src/index.test.ts (1 before, 6 passed and 2 failed; 0 after, 8 passed); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, Chromium 159.0.8154.113, local Wrangler and direct WebRTC with isolated fixtures.
+Sanitized output paths and reproducible inputs: work/handover-v2/audit.md; work/handover-v2/ledger.md; work/handover-v2/evidence/R1/2027-01-02/selection-geometry.md.
+Threshold, observed value, sample size, rejected samples and why: One fixed ROI oracle, one renderer test covering arrows and circles, bounded input cases, and 1,000 seeded contain round trips below 0.5 CSS px.
+Remaining privacy, performance or platform risks: V2 capability negotiation, frame pairing and physical qualification remain open. V1 verification remains desktop-only.
+Status and next unblocked action: R0 desktop audit and R1 geometry verified locally. Continue R1 with backward-compatible capabilities and opt-in runtime switches before enabling a live selection tool.
+```
+
+```text
+Ticket / owner / date: Handover v2 R1 capability discovery and rollout switches / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with existing workspace changes / uncommitted endpoint, contracts, tests and ADR / Worker dry-build SHA-256 844b5305cfc8b7efd557a5ce19ed12a00c87f1565caf718a2dda455d4884bfd4.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, existing locked dependencies, local Wrangler 4.172.1, Chromium 159.0.8154.113.
+Reproduced failure or acceptance test: New room case failed at 404 on capability discovery. Verified four offer combinations, preapproval denial, origin and CSRF checks, oversized and invalid offers, retries, policy filtering and reconnect invalidation.
+Implementation and trade-off: Use an additive, default-off endpoint on the existing cookie path. Keep bounded offers on signaling socket attachments and scope them to the active epoch. Leave strict v1 responses, signaling and browser data-channel selection intact.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:rooms (1 baseline, 0 focused after implementation); npm run contracts:gen (0, 13 schemas); npm run verify (0, 82 unit tests in 21 files, 13 schemas, builds, room matrix, all browser suites and 15 release files); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Local Windows desktop, test room clients with actual room sockets and isolated Chromium on direct WebRTC.
+Sanitized output paths and reproducible inputs: work/handover-v2/evidence/R1/2027-01-02/guidance-capabilities.md and scripts/test-rooms.mjs.
+Threshold, observed value, sample size, rejected samples and why: Both members agreed in each of the four simulated version pairings. Reconnect required fresh offers. Both peers continued receiving strict v1 signaling in all cases.
+Remaining privacy, performance or platform risks: Mixed browser v2 data-channel, frame pairing and physical-device qualification remain open. The app uses v1 and deployment switches are off by default.
+Status and next unblocked action: Server-side discovery verified locally. Continue with the v2 browser handshake and legacy fallback before enabling live selection.
+```
+
+```text
+Ticket / owner / date: Handover v2 R1 browser handshake and v1 fallback / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with prior workspace changes / uncommitted browser, hello schema, fixtures and ADR / index-C8S7Gbkp.js SHA-256 8dca600243ca957e6e5705b3d1116a0d7ed576f465bda77941d245ac8b527f8f.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, existing locked dependencies, local Wrangler 4.172.1, Chromium 159.0.8154.113.
+Reproduced failure or acceptance test: The initial browser run timed out waiting for v2 readiness. Both opted-in browsers now exchange hello after approval and again after reconnect. Both mixed-client directions and a stale hello preserve v1 control.
+Implementation and trade-off: Use a separate ordered and reliable v2 hello-only channel in two opted-in browsers. Keep the original v1 channel for the still workflow. Bind v2 readiness to the current room epoch and close the probe on invalid input or teardown.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:e2e (1 at the baseline v2-ready assertion, 0 after implementation); npm run contracts:gen (0, 14 schemas); npm run verify (1 on the initial outdated loopback fixture, 0 after it was fixed with 83 passing unit tests across 22 files, 14 schemas, builds, rooms, vision, tracking, WebRTC, browser fallback, workspace, accessibility, privacy and 15 release assets); npm run test:webrtc (0 focused after harness fix); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, isolated Chromium and local Wrangler, direct WebRTC. No physical calibration, staging or TURN run.
+Sanitized output paths and reproducible inputs: work/handover-v2/evidence/R1/2027-01-02/browser-handshake.md and scripts/test-e2e.mjs.
+Threshold, observed value, sample size, rejected samples and why: One v2-enabled browser pair completed both epochs, two mixed pairs exchanged v1 control, and one stale hello case closed the probe with v1 still usable.
+Remaining privacy, performance or platform risks: The probe defaults to off. Live selection, frame pairing, v2 guidance operations, physical cameras and network qualification remain open.
+Status and next unblocked action: Verified locally. Continue with R2 frame provenance and pairing before enabling a live selection tool.
+```
+
+```text
+Ticket / owner / date: Handover v2 R2 worker frame history / Integrator / 2027-01-02
+Base revision / change identifier / artifact digest: 9664b8421888f119749e5983268d4ce17041b9f5 with prior workspace changes / uncommitted history, worker, tests and ADR / trackingWorker-BcEws0Oe.js SHA-256 b2fe3d3c663a2eafc9256d772514a2c06ed4990b5669835e1bb5f9b6eac9ba6a.
+Environment and exact installation commands: Windows 10, Node 22.14.0, npm 11.5.2, existing locked dependencies, local Wrangler 4.172.1 and Chromium 159.0.8154.113.
+Reproduced failure or acceptance test: A missing module failed the new retention tests. The production worker also timed out on its first history message before implementation. The finished tests showed expiry, zeroing, stale scope rejection and source-size invalidation.
+Implementation and trade-off: Retain a bounded two-second grayscale history in the worker. Track the room epoch, source, generation and geometry with a local history ID. Reject old or invalid frames and clear memory on reset, expiry or source resize. Report counts without exporting pixel buffers. The current camera flow leaves history off.
+Commands run, exit codes, passed/failed/skipped counts: npm run test:unit -- apps/web/src/cv/frameHistory.test.ts (1 baseline, 0 with 2 passed); npm run test:tracking (1 baseline, 0 with V01–V05 and the worker history case); npm run verify (0, 85 tests in 23 files, 14 schemas, builds and local browser and release suites); git -c core.safecrlf=false diff --check (0).
+Real devices, network, server profile, browser and OS: Windows desktop, isolated Chromium with synthetic worker bitmaps, local Wrangler and direct WebRTC. No physical gate ran.
+Sanitized output paths and reproducible inputs: work/handover-v2/evidence/R2/2027-01-02/frame-history.md, apps/web/src/cv/frameHistory.test.ts and scripts/test-tracking.mjs.
+Threshold, observed value, sample size, rejected samples and why: The unit trace retained at most 30 grayscale frames and zeroed evicted and expired buffers. The worker test downsampled 640 × 360 to 480 × 270 and reported 129,600 bytes for one frame. Old IDs were rejected after resize and clear.
+Remaining privacy, performance or platform risks: Consent-aware camera sampling, floor on real-device performance, visual matching, current-frame propagation and physical qualification remain open.
+Status and next unblocked action: Worker history verified locally. Continue R2 with the camera scheduler and lifecycle boundaries, then match a selected helper crop to verified learner frames.
 ```

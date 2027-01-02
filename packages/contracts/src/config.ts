@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const EnvironmentSchema = z.enum(['local', 'staging', 'production']);
 export type Environment = z.infer<typeof EnvironmentSchema>;
 
+const FeatureSwitchSchema = z.enum(['true', 'false']).default('false').transform((value) => value === 'true');
+
 export const AppConfigSchema = z
   .object({
     APP_ORIGIN: z
@@ -18,6 +20,10 @@ export const AppConfigSchema = z
     ROOM_TTL_SEC: z.coerce.number().int().min(300).max(14400).default(3600),
     MAX_REF_BYTES: z.coerce.number().int().min(65536).max(5_242_880).default(1_048_576),
     ENABLE_LIBRARY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+    ENABLE_GUIDANCE_V2: FeatureSwitchSchema,
+    ENABLE_LIVE_SELECTION: FeatureSwitchSchema,
+    ENABLE_OBJECT_TRACKING: FeatureSwitchSchema,
+    ENABLE_GUIDANCE_ACTIONS: FeatureSwitchSchema,
   })
   .strict()
   .superRefine((cfg, ctx) => {
@@ -49,5 +55,9 @@ export function parseAppConfig(raw: Record<string, unknown>): AppConfig {
     ROOM_TTL_SEC: raw['ROOM_TTL_SEC'],
     MAX_REF_BYTES: raw['MAX_REF_BYTES'],
     ENABLE_LIBRARY: raw['ENABLE_LIBRARY'],
+    ENABLE_GUIDANCE_V2: raw['ENABLE_GUIDANCE_V2'],
+    ENABLE_LIVE_SELECTION: raw['ENABLE_LIVE_SELECTION'],
+    ENABLE_OBJECT_TRACKING: raw['ENABLE_OBJECT_TRACKING'],
+    ENABLE_GUIDANCE_ACTIONS: raw['ENABLE_GUIDANCE_ACTIONS'],
   });
 }

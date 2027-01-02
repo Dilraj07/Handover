@@ -22,6 +22,21 @@ export const MAX_REF_DIMENSION = 1280;
 export const MAX_NEGOTIATED_CHUNK_BYTES = 12_288;
 export const DEFAULT_CHUNK_BYTES = 8_192;
 export const REF_MIME_TYPES = ['image/jpeg'] as const;
+export const MAX_MARKS = 12;
+export const MULTIPLE_MARKS_FEATURE = 'multiple-marks';
+
+const MarkBase = {
+  color: z.enum(['coral', 'teal', 'yellow', 'white']),
+  tip: NormalizedPointSchema,
+};
+
+export const GuidanceMarkSchema = z.discriminatedUnion('kind', [
+  z.object({ ...MarkBase, kind: z.literal('arrow'), tail: NormalizedPointSchema }).strict(),
+  z.object({ ...MarkBase, kind: z.literal('circle') }).strict(),
+  z.object({ ...MarkBase, kind: z.literal('pin') }).strict(),
+]);
+
+export type GuidanceMark = z.infer<typeof GuidanceMarkSchema>;
 
 const HelloBodySchema = z
   .object({
@@ -109,6 +124,8 @@ const DrawClearBodySchema = z
   })
   .strict();
 
+const MarksAddBodySchema = DrawClearBodySchema.extend({ mark: GuidanceMarkSchema }).strict();
+
 const StateBodySchema = z
   .object({
     refId: UuidSchema,
@@ -118,6 +135,10 @@ const StateBodySchema = z
     lastActionId: UuidSchema.nullable(),
   })
   .strict();
+
+const MarksStateBodySchema = StateBodySchema.omit({ arrow: true }).extend({
+  marks: z.array(GuidanceMarkSchema).max(MAX_MARKS),
+}).strict();
 
 const SyncBodySchema = z
   .object({
@@ -168,6 +189,9 @@ export const ControlMessageSchema = z.discriminatedUnion('kind', [
   z.object({ ...EnvelopeBase, kind: z.literal('ref.cancel'), body: RefCancelBodySchema }).strict(),
   z.object({ ...EnvelopeBase, kind: z.literal('draw.put'), body: DrawPutBodySchema }).strict(),
   z.object({ ...EnvelopeBase, kind: z.literal('draw.clear'), body: DrawClearBodySchema }).strict(),
+  z.object({ ...EnvelopeBase, kind: z.literal('marks.add'), body: MarksAddBodySchema }).strict(),
+  z.object({ ...EnvelopeBase, kind: z.literal('marks.undo'), body: DrawClearBodySchema }).strict(),
+  z.object({ ...EnvelopeBase, kind: z.literal('marks.state'), body: MarksStateBodySchema }).strict(),
   z.object({ ...EnvelopeBase, kind: z.literal('state'), body: StateBodySchema }).strict(),
   z.object({ ...EnvelopeBase, kind: z.literal('sync'), body: SyncBodySchema }).strict(),
   z.object({ ...EnvelopeBase, kind: z.literal('status'), body: StatusBodySchema }).strict(),
@@ -186,6 +210,9 @@ export const CONTROL_MESSAGE_SENDERS: Readonly<Record<ControlMessageKind, readon
   'ref.cancel': ['learner'],
   'draw.put': ['helper'],
   'draw.clear': ['helper'],
+  'marks.add': ['helper'],
+  'marks.undo': ['helper'],
+  'marks.state': ['learner'],
   state: ['learner'],
   sync: ['helper'],
   status: ['learner'],

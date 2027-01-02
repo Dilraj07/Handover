@@ -84,6 +84,25 @@ describe('reference transfer (C02, C03, C05)', () => {
     }
   });
 
+  it('keeps a replacement reference when a cancelled digest is still pending', async () => {
+    const bytes = new Uint8Array([42]);
+    const receiver = new ReferenceTransferReceiver();
+    const meta = {
+      refId: REF_ID, width: 100, height: 100, mime: 'image/jpeg' as const,
+      bytes: bytes.length, chunkSize: bytes.length, parts: 1,
+      sha256: await sha256HexBytes(bytes), corners: CORNERS,
+    };
+    expect(receiver.begin(meta).ok).toBe(true);
+    expect(receiver.acceptChunk(encodeHvr1Chunk({ refId: REF_ID, partIndex: 0, payload: bytes })).ok).toBe(true);
+    const cancelled = receiver.finalize();
+    receiver.cancel();
+    expect(receiver.begin({ ...meta, refId: OTHER_REF_ID }).ok).toBe(true);
+    expect(receiver.acceptChunk(encodeHvr1Chunk({ refId: OTHER_REF_ID, partIndex: 0, payload: bytes })).ok).toBe(true);
+
+    expect(await cancelled).toEqual({ ok: false, reason: 'NO_ACTIVE_TRANSFER' });
+    expect(await receiver.finalize()).toMatchObject({ ok: true, meta: { refId: OTHER_REF_ID } });
+  });
+
   it('C03: rejects duplicate, wrong-refId, missing parts, busy transfer, and bad digest', async () => {
     const payload = new Uint8Array([1, 2, 3, 4, 5]);
     const validDigest = await sha256HexBytes(payload);
@@ -157,6 +176,34 @@ describe('reference transfer (C02, C03, C05)', () => {
     );
     expect(await receiver.finalize()).toEqual({ ok: false, reason: 'DIGEST_MISMATCH' });
     expect(receiver.activeRefId).toBeNull();
+  });
+
+  it('C05: waits for the low-water mark after exceeding the high-water mark', async () => {
+    const sender = new ReferenceTransferSender({ highWaterMark: 256, lowWaterMark: 64 });
+    const drainLevels = [192, 65, 64];
+    const bufferedAtSend: number[] = [];
+    let buffered = 257;
+
+    const result = await sender.sendAll({
+      refId: REF_ID,
+      bytes: new Uint8Array([42]),
+      chunkSize: 1,
+      beginJson: 'begin',
+      endJson: 'end',
+      channel: {
+        get bufferedAmount() {
+          return buffered;
+        },
+        sendControl: () => undefined,
+        sendBinary: () => bufferedAtSend.push(buffered),
+      },
+      yieldTurn: async () => {
+        buffered = drainLevels.shift() ?? 0;
+      },
+    });
+
+    expect(result).toEqual({ ok: true, partsSent: 1 });
+    expect(bufferedAtSend).toEqual([64]);
   });
 
   it('C05: honors backpressure and lets cancel preempt remaining chunks', async () => {

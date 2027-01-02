@@ -7,18 +7,12 @@ import {
 } from '@handover/contracts';
 import { detectCapabilities } from './capabilities.js';
 import { FlowWave, HandoverLogo } from './components/BrandLogo.js';
-import { CyclingTypewriter, KineticWord } from './components/KineticText.js';
-import { PixelArrowIcon, PixelCameraIcon, PixelShieldIcon } from './components/PixelIcons.js';
+import { PixelArrowIcon, PixelShieldIcon } from './components/PixelIcons.js';
 import { SessionWorkspace } from './routes/SessionView.js';
 
 type FlowStepIndex = 0 | 1 | 2 | 3;
 
-const HERO_PHRASES: readonly string[] = [
-  'REAL-TIME SPATIAL GUIDANCE',
-  'ZERO CLOUD AI PROCESSING',
-  'ANCHORED ON YOUR DEVICE',
-  'HIDE INSTANTLY ON LOSS',
-];
+const HERO_CONTOURS = Array.from({ length: 13 }, (_, index) => index);
 
 const FLOW_ART: readonly { src: string; num: string; label: string; tone: string }[] = [
   { src: '/images/art/art-handoff.png', num: '01', label: 'Admit & pair', tone: 'coral' },
@@ -100,12 +94,16 @@ export function App() {
   // Keep live service probe active in background so /readyz health check stays wired.
   void service;
 
+  useEffect(() => {
+    if (mode === 'session') window.scrollTo(0, 0);
+  }, [mode]);
+
   return (
     <>
       <a className="skip-link" href="#top">
         Skip to main content
       </a>
-      <header className="topbar">
+      <header className={mode === 'home' ? 'topbar topbar--landing' : 'topbar'}>
         <div className="topbar-pill">
           <a className="brand" href="#top" onClick={() => setMode('home')}>
             <HandoverLogo size={26} />
@@ -136,72 +134,67 @@ export function App() {
           <SessionWorkspace onClose={() => setMode('home')} />
         </main>
       ) : (
-        <main id="top">
+        <main id="top" className="landing">
           <section className="hero" aria-labelledby="hero-heading">
-            <img
-              className="hero-marble-img"
-              src="/images/hero-marble-lens.jpg"
-              alt="Monochrome stippled marble hand with a circular optical lens revealing crisp smooth marble and coral contour registration lines"
-            />
-            <div className="hero-aura" aria-hidden="true" />
-            <div className="hero-bottom-fade" aria-hidden="true" />
+            <div className="hero-copy">
+              <p className="eyebrow">Live spatial guidance</p>
 
-            <div className="hero-content">
-              <div className="hero-copy">
-                <p className="eyebrow">
-                  <CyclingTypewriter phrases={HERO_PHRASES} />
-                </p>
+              <h1 id="hero-heading" className="hero-title">
+                <span className="hero-title-line">Point once.</span>{' '}
+                <em className="hero-title-line hero-title-accent">
+                  Stay <span className="hero-title-target">locked.</span>
+                </em>
+              </h1>
 
-                <h1 id="hero-heading" className="hero-title">
-                  <KineticWord text="Point once." />
-                  <br />
-                  <KineticWord text="Stay locked." gradient />
-                </h1>
+              <p className="hero-lead">
+                A remote helper marks a still of your printed panel. Your phone keeps the arrow
+                anchored in live video while tracking holds.
+              </p>
 
-                <p className="hero-lead">
-                  Frame a printed control panel on your phone. A remote helper marks a numbered
-                  still, and on-device vision keeps the arrow anchored over live video — hiding it
-                  instantly if alignment ever slips.
-                </p>
+              <button
+                type="button"
+                className="btn btn-primary hero-cta"
+                onClick={() => setMode('session')}
+              >
+                <span>Start help session</span>
+                <PixelArrowIcon size={15} />
+              </button>
+            </div>
 
-                <div className="hero-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setMode('session')}
-                  >
-                    <PixelCameraIcon size={16} />
-                    <span>Start help session</span>
-                  </button>
-                  <a className="btn btn-outline" href="#how">
-                    <span>See how it flows</span>
-                    <PixelArrowIcon size={15} />
-                  </a>
-                </div>
+            <div className="hero-art">
+              <div className="hero-contours" aria-hidden="true">
+                {HERO_CONTOURS.map((index) => (
+                  <span
+                    key={index}
+                    style={{
+                      inset: `${index * 3.35}% ${index * 2.9}%`,
+                      rotate: `${index * 0.9}deg`,
+                    }}
+                  />
+                ))}
               </div>
+              <img
+                className="hero-marble-img"
+                src="/images/hero-marble-lens-cutout.webp"
+                width={1159}
+                height={1356}
+                alt="A lens reveals fine contour lines across a monochrome hand"
+                fetchPriority="high"
+              />
             </div>
+            <ul className="landing-principles" aria-label="How Handover handles video and tracking">
+              <li>Peer-to-peer video</li>
+              <li>On-device tracking</li>
+              <li>Arrow hides on tracking loss</li>
+            </ul>
           </section>
-
-          <div className="marquee marquee--bordered marquee--upper" role="region" aria-label="Handover motion banner">
-            <div className="marquee-track">
-              <span>POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
-              <span aria-hidden="true">POINT · ANCHOR · TRACK · LOCK · VERIFY · </span>
-            </div>
-          </div>
-          <div className="marquee marquee--lower" aria-hidden="true">
-            <div className="marquee-track marquee-track--reverse">
-              <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>
-              <span>ZERO CLOUD AI · NO RECORDING · HIDE ON LOSS · OPEN WEBRTC · </span>
-            </div>
-          </div>
 
           <section id="experience" className="section" aria-labelledby="exp-heading">
             <div className="section-header">
               <div>
                 <p className="section-kicker">Built for real hands</p>
                 <h2 id="exp-heading" className="section-title">
-                  <KineticWord text="Guidance that" />{' '}
-                  <KineticWord text="holds still." gradient />
+                  Guidance that <em className="section-title-accent">holds still.</em>
                 </h2>
               </div>
               <p className="section-note">
@@ -281,8 +274,7 @@ export function App() {
             <div className="section-header section-header--centered">
               <p className="section-kicker">Architecture flow</p>
               <h2 id="how-heading" className="section-title">
-                <KineticWord text="Four quiet" />{' '}
-                <KineticWord text="handshakes." gradient />
+                Four quiet <em className="section-title-accent">handshakes.</em>
               </h2>
               <p className="section-note">
                 Every stage has one clear owner so a dropped packet or shaky camera can never leave

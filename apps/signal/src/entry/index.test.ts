@@ -81,6 +81,16 @@ describe('signal Worker routing and health endpoints', () => {
     expect(res.headers.get('Content-Type')).toContain('application/json');
   });
 
+  it('leaves the capability route off by default without looking up a room', async () => {
+    const idFromName = vi.fn();
+    const res = await handleRequest(
+      new Request(`http://127.0.0.1:8787/api/v1/rooms/${'a'.repeat(32)}/guidance-capabilities`),
+      makeEnv({ ROOMS: { idFromName } as unknown as NonNullable<SignalEnv['ROOMS']> }),
+    );
+    expect(res.status).toBe(404);
+    expect(idFromName).not.toHaveBeenCalled();
+  });
+
   it('serves SPA assets for non-API routes', async () => {
     const assetsFetch = vi.fn(
       async () => new Response('<!doctype html><title>Handover</title>', { status: 200, headers: { 'Content-Type': 'text/html' } }),

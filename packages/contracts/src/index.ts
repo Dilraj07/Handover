@@ -8,6 +8,17 @@ export {
 } from './config.js';
 
 export {
+  GuidanceCapabilitiesSchema,
+  GuidanceOfferSchema,
+  GuidanceV2HelloSchema,
+  decodeGuidanceV2Hello,
+  negotiateGuidanceCapabilities,
+  type GuidanceCapabilities,
+  type GuidanceOffer,
+  type GuidanceV2Hello,
+} from './guidanceCapabilities.js';
+
+export {
   ErrorCodeSchema,
   ErrorEnvelopeSchema,
   HealthzResponseSchema,
@@ -93,6 +104,10 @@ export {
   CONTROL_MESSAGE_SENDERS,
   ControlMessageSchema,
   DEFAULT_CHUNK_BYTES,
+  MAX_MARKS,
+  MULTIPLE_MARKS_FEATURE,
+  GuidanceMarkSchema,
+  type GuidanceMark,
   MAX_CONTROL_JSON_BYTES,
   MAX_NEGOTIATED_CHUNK_BYTES,
   MAX_REF_BYTES,
@@ -116,6 +131,7 @@ export {
 
 export type {
   CaptureSource,
+  CapturedStill,
   LifecyclePort,
   PeerLink,
   RoomTransport,

@@ -14,6 +14,15 @@ export interface TrackingClientCallbacks {
   onUnavailable?(reason: string): void;
 }
 
+interface TrackingReference {
+  epoch: number;
+  refId: string;
+  blob: Blob;
+  widthR: number;
+  heightR: number;
+  corners: Corners;
+}
+
 function nowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
@@ -31,6 +40,10 @@ export class TrackingClient {
   private readonly scriptUrl: string;
 
   private worker: Worker | null = null;
+  private pendingReference: TrackingReference | null = null;
+  private referenceReady = false;
+  private tip: readonly [number, number] | null = null;
+  private markTargets: readonly (readonly [number, number])[] = [];
   private ready = false;
   private unavailable = false;
   private inFlight = false;
@@ -90,6 +103,7 @@ export class TrackingClient {
     this.stopLoop();
     this.worker?.terminate();
     this.worker = null;
+    this.pendingReference = null;
     this.watchdog.configure({ epoch: this.activeEpoch, refId: this.activeRefId, status: 'unavailable' });
     this.callbacks.onUnavailable?.(reason);
     this.callbacks.onSnapshot(this.watchdog.snapshot(nowMs()));
@@ -99,6 +113,9 @@ export class TrackingClient {
   private handleWorkerMessage(msg: TrackerWorkerResponse): void {
     if (msg.type === 'ready') {
       this.ready = true;
+      const reference = this.pendingReference;
+      this.pendingReference = null;
+      if (reference) void this.setReference(reference);
       return;
     }
     if (msg.type === 'error') {
@@ -114,6 +131,7 @@ export class TrackingClient {
     }
     if (msg.type === 'ref_rejected') {
       if (msg.refId === this.activeRefId) {
+        this.referenceReady = false;
         this.watchdog.configure({ epoch: this.activeEpoch, refId: null, status: 'unavailable' });
         this.callbacks.onRefRejected?.(msg.info.reason ?? 'INSUFFICIENT_TEXTURE');
         this.callbacks.onSnapshot(this.watchdog.snapshot(nowMs()));
@@ -123,6 +141,8 @@ export class TrackingClient {
     }
     if (msg.type === 'ref_ready') {
       if (msg.refId === this.activeRefId) {
+        this.worker?.postMessage({ type: 'tip', tip: this.tip } satisfies TrackerWorkerRequest);
+        this.referenceReady = true;
         this.watchdog.configure({ epoch: this.activeEpoch, refId: msg.refId, status: 'acquiring' });
         this.callbacks.onSnapshot(this.watchdog.snapshot(nowMs()));
         this.callbacks.onStatus?.('acquiring');
@@ -137,26 +157,24 @@ export class TrackingClient {
     }
   }
 
-  async setReference(input: {
-    epoch: number;
-    refId: string;
-    blob: Blob;
-    widthR: number;
-    heightR: number;
-    corners: Corners;
-  }): Promise<void> {
+  async setReference(input: TrackingReference): Promise<void> {
     this.activeEpoch = input.epoch;
     this.activeRefId = input.refId;
+    this.referenceReady = false;
     this.watchdog.configure({ epoch: input.epoch, refId: input.refId, status: this.ready ? 'acquiring' : 'unavailable' });
     this.callbacks.onSnapshot(this.watchdog.snapshot(nowMs()));
 
-    if (!this.worker || !this.ready) {
+    const worker = this.worker;
+    if (!worker) return;
+    if (!this.ready) {
+      this.pendingReference = input;
       return;
     }
 
     let bitmap: ImageBitmap | null = null;
     try {
       bitmap = await createImageBitmap(input.blob);
+      if (this.worker !== worker || this.activeRefId !== input.refId) return;
       const req: TrackerWorkerRequest = {
         type: 'reference',
         refId: input.refId,
@@ -165,17 +183,33 @@ export class TrackingClient {
         refHeightR: input.heightR,
         cornersNormalized: input.corners,
       };
-      this.worker.postMessage(req, [bitmap]);
+      worker.postMessage(req, [bitmap]);
       bitmap = null;
+    } catch {
+      if (this.worker === worker && this.activeRefId === input.refId) {
+        this.markUnavailable('The frozen image could not be prepared for live tracking.');
+      }
     } finally {
       bitmap?.close();
     }
   }
 
   setTip(tip: readonly [number, number] | null): void {
-    if (!this.worker || !this.ready) return;
+    if (this.tip?.[0] === tip?.[0] && this.tip?.[1] === tip?.[1]) return;
+    this.tip = tip;
+    if (!this.worker || !this.referenceReady) return;
     const req: TrackerWorkerRequest = { type: 'tip', tip };
     this.worker.postMessage(req);
+    this.bumpGeneration('Arrow tip changed');
+  }
+
+  setMarkTargets(targets: readonly (readonly [number, number])[]): void {
+    if (targets.length === this.markTargets.length && targets.every(([u, v], i) => {
+      const current = this.markTargets[i];
+      return current?.[0] === u && current[1] === v;
+    })) return;
+    this.markTargets = targets;
+    if (this.referenceReady) this.bumpGeneration('Marks changed');
   }
 
   bumpGeneration(reason = 'geometry changed'): void {
@@ -242,6 +276,7 @@ export class TrackingClient {
     if (
       !this.running ||
       !this.ready ||
+      !this.referenceReady ||
       !this.worker ||
       !this.video ||
       !this.activeRefId ||
@@ -278,6 +313,7 @@ export class TrackingClient {
         refId,
         generation,
         capturedAt,
+        markTargets: this.markTargets,
       };
       this.worker.postMessage(req, [bitmap]);
       bitmap = null;
@@ -309,6 +345,10 @@ export class TrackingClient {
 
   clearReference(): void {
     this.activeRefId = null;
+    this.pendingReference = null;
+    this.referenceReady = false;
+    this.tip = null;
+    this.markTargets = [];
     this.watchdog.configure({ epoch: this.activeEpoch, refId: null, status: 'unavailable' });
     this.callbacks.onSnapshot(this.watchdog.snapshot(nowMs()));
     if (this.worker && this.ready) {
@@ -319,6 +359,10 @@ export class TrackingClient {
   dispose(): void {
     this.stopLoop();
     this.activeRefId = null;
+    this.pendingReference = null;
+    this.referenceReady = false;
+    this.tip = null;
+    this.markTargets = [];
     this.inFlight = false;
     if (this.worker) {
       try {

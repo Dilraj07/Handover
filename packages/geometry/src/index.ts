@@ -231,16 +231,25 @@ export function composeOverlayMatrix(input: {
   return multiplyMatrix3(videoToDisplay, multiplyMatrix3(trackToVideo, input.refToTrack));
 }
 
+/** Projects a normalized point in the full reference or a region measured in reference pixels. */
 export function projectNormalizedOverlayPoint(
   uv: NormalizedPoint,
   refSize: Size2D,
   overlayMatrix: Matrix3,
+  referenceRegion?: Rect2D,
 ): Point2D | null {
   if (!isFinitePositiveSize(refSize)) return null;
-  if (!Number.isFinite(uv.u) || !Number.isFinite(uv.v)) return null;
+  if (!(uv.u >= 0 && uv.u <= 1 && uv.v >= 0 && uv.v <= 1)) return null;
+  if (!referenceRegion) {
+    return projectPoint(overlayMatrix, { x: uv.u * refSize.width, y: uv.v * refSize.height });
+  }
+
+  const { left, top, width, height } = referenceRegion;
+  if (!isFinitePositiveSize(referenceRegion) ||
+    !(left >= 0 && top >= 0 && left + width <= refSize.width && top + height <= refSize.height)) return null;
   return projectPoint(overlayMatrix, {
-    x: uv.u * refSize.width,
-    y: uv.v * refSize.height,
+    x: left + uv.u * width,
+    y: top + uv.v * height,
   });
 }
 

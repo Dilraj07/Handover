@@ -1,4 +1,4 @@
-import type { Arrow, Corners, TrackingStatus } from '@handover/contracts';
+import { MAX_MARKS, type Arrow, type Corners, type GuidanceMark, type TrackingStatus } from '@handover/contracts';
 import { isPointInPolygon } from '@handover/geometry';
 
 export const MAX_RECENT_ACTION_IDS = 128;
@@ -20,6 +20,7 @@ export interface GuideState {
   readonly refReady: boolean;
   readonly rev: number;
   readonly arrow: Arrow | null;
+  readonly marks: readonly GuidanceMark[];
   readonly tracking: TrackingStatus;
   readonly lastActionId: string | null;
   readonly recentActionIds: readonly string[];
@@ -47,6 +48,7 @@ export function createInitialGuideState(epoch = 0): GuideState {
     refReady: false,
     rev: 0,
     arrow: null,
+    marks: [],
     tracking: 'unavailable',
     lastActionId: null,
     recentActionIds: [],
@@ -67,6 +69,7 @@ export function setActiveReference(
     refReady: input.ready,
     rev: 0,
     arrow: null,
+    marks: [],
     tracking: input.ready ? 'acquiring' : 'unavailable',
     lastActionId: null,
     recentActionIds: [],
@@ -153,6 +156,7 @@ export function applyDrawPut(
     ...state,
     rev: state.rev + 1,
     arrow: input.arrow,
+    marks: [],
     lastActionId: input.actionId,
     recentActionIds: recordActionId(state.recentActionIds, input.actionId),
   };
@@ -192,10 +196,33 @@ export function applyDrawClear(
     ...state,
     rev: state.rev + 1,
     arrow: null,
+    marks: [],
     lastActionId: input.actionId,
     recentActionIds: recordActionId(state.recentActionIds, input.actionId),
   };
   return { ok: true, state: next, duplicate: false, snapshot: buildSnapshot(next) };
+}
+
+export function applyMarksChange(
+  state: GuideState,
+  input: Parameters<typeof applyDrawClear>[1],
+  mark: GuidanceMark | null,
+): GuideMutationResult {
+  const validated = applyDrawClear(state, input);
+  if (!validated.ok || validated.duplicate) return validated;
+  if (!state.refReady || !state.corners) return { ok: false, state, reason: 'REF_NOT_READY', currentRev: state.rev };
+  if (mark) {
+    const points = mark.kind === 'arrow' ? [mark.tail, mark.tip] : [mark.tip];
+    const polygon = state.corners.map(([x, y]) => ({ x, y }));
+    if (points.some(([x, y]) => !isPointInPolygon({ x, y }, polygon))) {
+      return { ok: false, state, reason: 'OUT_OF_BOUNDS', currentRev: state.rev };
+    }
+    if (mark.kind === 'arrow' && mark.tail[0] === mark.tip[0] && mark.tail[1] === mark.tip[1]) {
+      return { ok: false, state, reason: 'INVALID_MESSAGE', currentRev: state.rev };
+    }
+    if (state.marks.length >= MAX_MARKS) return { ok: false, state, reason: 'BUSY', currentRev: state.rev };
+  }
+  return { ...validated, state: { ...validated.state, marks: mark ? [...state.marks, mark] : state.marks.slice(0, -1) } };
 }
 
 /**
@@ -207,6 +234,7 @@ export function applyLocalClear(state: GuideState): GuideState {
     ...state,
     rev: state.rev + 1,
     arrow: null,
+    marks: [],
     lastActionId: null,
   };
 }

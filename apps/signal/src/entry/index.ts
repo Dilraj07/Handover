@@ -8,7 +8,7 @@ import {
   type ErrorCode,
 } from '@handover/contracts';
 import { DEFAULT_RATE_LIMITS, TokenBucketLimiter } from '../limits/index.js';
-import { constantTimeEqual, randomHex } from '../room/crypto.js';
+import { constantTimeEqual, parseCookieValue, randomHex, roomCookieName } from '../room/crypto.js';
 import { Room } from '../room/Room.js';
 
 export { Room };
@@ -23,6 +23,10 @@ export interface SignalEnv {
   ROOM_TTL_SEC?: string;
   MAX_REF_BYTES?: string;
   ENABLE_LIBRARY?: string;
+  ENABLE_GUIDANCE_V2?: string;
+  ENABLE_LIVE_SELECTION?: string;
+  ENABLE_OBJECT_TRACKING?: string;
+  ENABLE_GUIDANCE_ACTIONS?: string;
   TURN_ISSUER_URL?: string;
   TURN_API_TOKEN?: string;
 }
@@ -90,6 +94,10 @@ function safeParseConfig(env: SignalEnv) {
       ROOM_TTL_SEC: env.ROOM_TTL_SEC,
       MAX_REF_BYTES: env.MAX_REF_BYTES,
       ENABLE_LIBRARY: env.ENABLE_LIBRARY,
+      ENABLE_GUIDANCE_V2: env.ENABLE_GUIDANCE_V2,
+      ENABLE_LIVE_SELECTION: env.ENABLE_LIVE_SELECTION,
+      ENABLE_OBJECT_TRACKING: env.ENABLE_OBJECT_TRACKING,
+      ENABLE_GUIDANCE_ACTIONS: env.ENABLE_GUIDANCE_ACTIONS,
     });
   } catch {
     return null;
@@ -204,6 +212,32 @@ export async function handleRequest(request: Request, env: SignalEnv): Promise<R
       const action = roomMatch[2];
       if (!RoomIdSchema.safeParse(roomId).success) {
         return errorResponse('NOT_FOUND', 404, false);
+      }
+
+      if (action === 'guidance-capabilities' && (method === 'GET' || method === 'PUT')) {
+        if (!config.ENABLE_GUIDANCE_V2) return errorResponse('NOT_FOUND', 404, false);
+        if (method === 'PUT' && !isExactOrigin(request, config.APP_ORIGIN)) {
+          return errorResponse('FORBIDDEN', 403, false);
+        }
+        const cookie = request.headers.get('Cookie');
+        if (!cookie || !parseCookieValue(cookie, roomCookieName(roomId))) {
+          return errorResponse('UNAUTHORIZED', 401, false);
+        }
+        const features = [
+          config.ENABLE_LIVE_SELECTION ? 'liveSelection' : '',
+          config.ENABLE_OBJECT_TRACKING ? 'objectTracking' : '',
+          config.ENABLE_GUIDANCE_ACTIONS ? 'actions' : '',
+        ].filter(Boolean);
+        const stub = env.ROOMS.get(env.ROOMS.idFromName(roomId));
+        return withHeaders(await stub.fetch('https://internal/internal/guidance-capabilities', {
+          method,
+          headers: {
+            Cookie: cookie,
+            'X-CSRF': request.headers.get('X-CSRF') ?? '',
+            'X-Guidance-Features': features.join(','),
+          },
+          ...(method === 'PUT' ? { body: request.body } : {}),
+        }));
       }
 
       const stub = env.ROOMS.get(env.ROOMS.idFromName(roomId));
@@ -323,7 +357,7 @@ export async function handleRequest(request: Request, env: SignalEnv): Promise<R
   if (env.ASSETS) {
     const assetRes = await env.ASSETS.fetch(request);
     const contentType = assetRes.headers.get('content-type') ?? '';
-    if (contentType.includes('text/html')) {
+    if (contentType.includes('text/html') || /^\/assets\/trackingWorker-[\w-]+\.js$/.test(path)) {
       return withHeaders(assetRes);
     }
     const headers = new Headers(assetRes.headers);

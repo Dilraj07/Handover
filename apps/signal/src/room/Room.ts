@@ -5,6 +5,8 @@ import {
   DecisionResponseSchema,
   DeleteRoomResponseSchema,
   ErrorEnvelopeSchema,
+  GuidanceCapabilitiesSchema,
+  GuidanceOfferSchema,
   PROTOCOL_VERSION,
   RedeemInviteRequestSchema,
   RedeemInviteResponseSchema,
@@ -13,7 +15,9 @@ import {
   SignalingFrameSchema,
   decodeSignalingFrame,
   isMediaSignalingKind,
+  negotiateGuidanceCapabilities,
   type ErrorCode,
+  type GuidanceOffer,
   type Role,
   type RoomState,
   type SignalingFrame,
@@ -64,6 +68,7 @@ interface SocketAttachment {
   nextSendSeq: number;
   tokens: number;
   lastRefillMs: number;
+  guidanceOffer?: GuidanceOffer;
 }
 
 const MAX_JSON_BODY_BYTES = 4096;
@@ -90,14 +95,27 @@ function okJson(body: unknown, status = 200, extraHeaders?: Record<string, strin
 }
 
 async function readBoundedJson(request: Request, maxBytes = MAX_JSON_BODY_BYTES): Promise<{ ok: true; data: unknown } | { ok: false; status: number; code: ErrorCode }> {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > maxBytes) {
-    return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' };
-  }
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: false, status: 400, code: 'BAD_REQUEST' };
+  const decoder = new TextDecoder();
+  let raw = '';
+  let bytes = 0;
   try {
-    return { ok: true, data: JSON.parse(raw) };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        void reader.cancel().catch(() => {});
+        return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' };
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    return { ok: true, data: JSON.parse(raw + decoder.decode()) };
   } catch {
     return { ok: false, status: 400, code: 'BAD_REQUEST' };
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -327,6 +345,10 @@ export class Room extends DurableObject {
       return this.handleGetState(request);
     }
 
+    if (path === '/internal/guidance-capabilities' && (method === 'GET' || method === 'PUT')) {
+      return this.handleGuidanceCapabilities(request);
+    }
+
     if (path === '/internal/decision' && method === 'POST') {
       return this.handleDecision(request);
     }
@@ -525,6 +547,49 @@ export class Room extends DurableObject {
       ...(showPending && room.pending_phrase ? { pendingPhrase: room.pending_phrase } : {}),
     });
     return okJson(payload, 200);
+  }
+
+  private async handleGuidanceCapabilities(request: Request): Promise<Response> {
+    let offer: GuidanceOffer | undefined;
+    if (request.method === 'PUT') {
+      const parsed = await readBoundedJson(request, 512);
+      if (!parsed.ok) return errorJson(parsed.code, parsed.status, false);
+      const decoded = GuidanceOfferSchema.safeParse(parsed.data);
+      if (!decoded.success) return errorJson('BAD_REQUEST', 400, false);
+      offer = decoded.data;
+    }
+
+    const initial = this.enforceDeadlines();
+    if (!initial) return errorJson('NOT_FOUND', 404, false);
+    const member = await this.authenticateMember(request, initial);
+    if (!member) return errorJson('UNAUTHORIZED', 401, false);
+    const room = this.enforceDeadlines();
+    if (!room || room.state === 'ENDED') return errorJson('EXPIRED', 410, false);
+    if (member.role === 'pending' || (room.state !== 'APPROVED' && room.state !== 'CONNECTING' && room.state !== 'LIVE') ||
+      (offer && !this.verifyCsrf(request, member))) return errorJson('FORBIDDEN', 403, false);
+
+    const socket = this.findSocketsByMember(member.member_id).find((ws) => ws.readyState === WebSocket.OPEN);
+    const attachment = socket?.deserializeAttachment() as SocketAttachment | undefined;
+    if (!socket || attachment?.epoch !== room.epoch || (offer && offer.epoch !== room.epoch)) {
+      return errorJson('CONFLICT', 409, false);
+    }
+    if (offer) {
+      const prior = attachment.guidanceOffer;
+      const features = offer.features;
+      if (prior?.epoch === room.epoch && (
+        prior.supportedGuidanceVersions.length !== offer.supportedGuidanceVersions.length ||
+        prior.features.length !== features.length || prior.features.some((feature) => !features.includes(feature))
+      )) return errorJson('CONFLICT', 409, false);
+      attachment.guidanceOffer = offer;
+      socket.serializeAttachment(attachment);
+    }
+
+    const peer = this.findPeerSocket(member.role);
+    const peerAttachment = peer?.readyState === WebSocket.OPEN ? peer.deserializeAttachment() as SocketAttachment | null : null;
+    const allowed = (request.headers.get('X-Guidance-Features') ?? '').split(',');
+    return okJson(GuidanceCapabilitiesSchema.parse(negotiateGuidanceCapabilities(
+      room.epoch, attachment.guidanceOffer, peerAttachment?.guidanceOffer, allowed,
+    )));
   }
 
   private async handleDecision(request: Request): Promise<Response> {
@@ -728,6 +793,7 @@ export class Room extends DurableObject {
           if (!att) continue;
           att.epoch = updated.epoch;
           att.lastRecvSeq = 0;
+          delete att.guidanceOffer;
           ws.serializeAttachment(att);
           this.sendFrame(ws, { kind: 'reset', epoch: updated.epoch, body: {} });
         }

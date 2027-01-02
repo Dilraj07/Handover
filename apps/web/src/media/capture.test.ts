@@ -34,6 +34,43 @@ describe('media error mapping', () => {
 });
 
 describe('BrowserCaptureSource', () => {
+  it.each(['video', 'audio'] as const)('stops a %s track granted after cleanup and allows a fresh request', async (kind) => {
+    const lateTrack = fakeTrack(kind);
+    const freshTrack = fakeTrack(kind);
+    let grant!: (stream: MediaStream) => void;
+    const getUserMedia = vi.fn<MediaDevicesLike['getUserMedia']>()
+      .mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }))
+      .mockResolvedValueOnce(fakeStream([freshTrack]));
+    const source = new BrowserCaptureSource({ getUserMedia });
+    const request = () => kind === 'video' ? source.requestVideo() : source.requestAudio();
+
+    const pending = request();
+    source.cleanup();
+    const fresh = await request();
+    grant(fakeStream([lateTrack]));
+
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    expect(lateTrack.stop).toHaveBeenCalledOnce();
+    expect(fresh).toEqual({ ok: true, track: freshTrack });
+    expect(freshTrack.stop).not.toHaveBeenCalled();
+    expect(kind === 'video' ? source.currentVideoTrack : source.currentAudioTrack).toBe(freshTrack);
+  });
+
+  it('skips the relaxed camera retry if the initial request is stopped before it rejects', async () => {
+    let rejectPermission!: (error: Error) => void;
+    const getUserMedia = vi.fn<MediaDevicesLike['getUserMedia']>()
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectPermission = reject; }))
+      .mockResolvedValueOnce(fakeStream([fakeTrack('video')]));
+    const source = new BrowserCaptureSource({ getUserMedia });
+
+    const pending = source.requestVideo();
+    source.stopVideo();
+    rejectPermission(Object.assign(new Error('too strict'), { name: 'OverconstrainedError' }));
+
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+
   it('retries with relaxed rear-camera constraints on OverconstrainedError', async () => {
     const videoTrack = fakeTrack('video');
     const getUserMedia = vi

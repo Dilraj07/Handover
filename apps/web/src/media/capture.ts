@@ -1,6 +1,7 @@
-import type { CaptureSource } from '@handover/contracts';
+import type { CaptureSource, CapturedStill } from '@handover/contracts';
 
 export type MediaErrorCode =
+  | 'CANCELLED'
   | 'PERMISSION_DENIED'
   | 'NO_DEVICE'
   | 'DEVICE_BUSY'
@@ -13,6 +14,13 @@ export interface MediaErrorInfo {
   readonly userMessage: string;
   readonly retryable: boolean;
 }
+
+type CaptureResult = { ok: true; track: MediaStreamTrack } | { ok: false; error: MediaErrorInfo };
+
+const CANCELLED_CAPTURE = {
+  ok: false,
+  error: { code: 'CANCELLED', userMessage: 'Capture was stopped.', retryable: true },
+} as const satisfies CaptureResult;
 
 export const REAR_VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   facingMode: { ideal: 'environment' },
@@ -85,6 +93,8 @@ export class BrowserCaptureSource implements CaptureSource {
   private videoTrack: MediaStreamTrack | null = null;
   private audioTrack: MediaStreamTrack | null = null;
   private videoElement: HTMLVideoElement | null = null;
+  private videoRequestId = 0;
+  private audioRequestId = 0;
   private _referenceGeneration = 0;
 
   constructor(
@@ -116,33 +126,31 @@ export class BrowserCaptureSource implements CaptureSource {
     }
   }
 
-  async requestVideo(): Promise<
-    { ok: true; track: MediaStreamTrack } | { ok: false; error: MediaErrorInfo }
-  > {
-    if (!this.mediaDevices) {
+  async requestVideo(): Promise<CaptureResult> {
+    const mediaDevices = this.mediaDevices;
+    if (!mediaDevices) {
       return { ok: false, error: mapMediaError(Object.assign(new Error('insecure'), { name: 'SecurityError' })) };
     }
 
+    const requestId = ++this.videoRequestId;
     let stream: MediaStream;
     try {
-      stream = await this.mediaDevices.getUserMedia({
+      stream = await mediaDevices.getUserMedia({
         video: REAR_VIDEO_CONSTRAINTS,
         audio: false,
+      }).catch((err: unknown) => {
+        if (requestId !== this.videoRequestId || mapMediaError(err).code !== 'OVERCONSTRAINED') {
+          throw err;
+        }
+        return mediaDevices.getUserMedia({ video: RELAXED_VIDEO_CONSTRAINTS, audio: false });
       });
     } catch (err) {
-      const mapped = mapMediaError(err);
-      if (mapped.code === 'OVERCONSTRAINED') {
-        try {
-          stream = await this.mediaDevices.getUserMedia({
-            video: RELAXED_VIDEO_CONSTRAINTS,
-            audio: false,
-          });
-        } catch (retryErr) {
-          return { ok: false, error: mapMediaError(retryErr) };
-        }
-      } else {
-        return { ok: false, error: mapped };
-      }
+      return requestId !== this.videoRequestId ? CANCELLED_CAPTURE : { ok: false, error: mapMediaError(err) };
+    }
+
+    if (requestId !== this.videoRequestId) {
+      for (const track of stream.getTracks()) track.stop();
+      return CANCELLED_CAPTURE;
     }
 
     const track = stream.getVideoTracks()[0];
@@ -160,13 +168,12 @@ export class BrowserCaptureSource implements CaptureSource {
     return { ok: true, track };
   }
 
-  async requestAudio(): Promise<
-    { ok: true; track: MediaStreamTrack } | { ok: false; error: MediaErrorInfo }
-  > {
+  async requestAudio(): Promise<CaptureResult> {
     if (!this.mediaDevices) {
       return { ok: false, error: mapMediaError(Object.assign(new Error('insecure'), { name: 'SecurityError' })) };
     }
 
+    const requestId = ++this.audioRequestId;
     try {
       const stream = await this.mediaDevices.getUserMedia({
         video: false,
@@ -175,6 +182,10 @@ export class BrowserCaptureSource implements CaptureSource {
           noiseSuppression: true,
         },
       });
+      if (requestId !== this.audioRequestId) {
+        for (const track of stream.getTracks()) track.stop();
+        return CANCELLED_CAPTURE;
+      }
       const track = stream.getAudioTracks()[0];
       if (!track) {
         for (const t of stream.getTracks()) t.stop();
@@ -187,19 +198,22 @@ export class BrowserCaptureSource implements CaptureSource {
       return { ok: true, track };
     } catch (err) {
       // Do NOT touch this.videoTrack — failed audio must never discard permitted video.
-      return { ok: false, error: mapMediaError(err) };
+      return requestId !== this.audioRequestId ? CANCELLED_CAPTURE : { ok: false, error: mapMediaError(err) };
     }
   }
 
   stopVideo(): void {
+    this.videoRequestId += 1;
     if (this.videoTrack) {
       this.videoTrack.stop();
       this.videoTrack = null;
       this._referenceGeneration += 1;
     }
+    if (this.videoElement) this.videoElement.srcObject = null;
   }
 
   stopAudio(): void {
+    this.audioRequestId += 1;
     if (this.audioTrack) {
       this.audioTrack.stop();
       this.audioTrack = null;
@@ -218,7 +232,7 @@ export class BrowserCaptureSource implements CaptureSource {
     return null;
   }
 
-  async captureStill(maxLongEdge = 1280, maxBytes = 1_048_576): Promise<Blob> {
+  async captureStill(maxLongEdge = 1280, maxBytes = 1_048_576): Promise<CapturedStill> {
     const video = this.videoElement;
     if (!video || video.videoWidth <= 0 || video.videoHeight <= 0) {
       throw new Error('No decoded video frame available for reference capture.');
@@ -245,7 +259,7 @@ export class BrowserCaptureSource implements CaptureSource {
         canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85),
       );
       if (blob && blob.size <= maxBytes) {
-        return blob;
+        return { blob, width: w, height: h };
       }
       scale *= 0.8;
     }
@@ -260,8 +274,5 @@ export class BrowserCaptureSource implements CaptureSource {
   cleanup(): void {
     this.stopVideo();
     this.stopAudio();
-    if (this.videoElement) {
-      this.videoElement.srcObject = null;
-    }
   }
 }

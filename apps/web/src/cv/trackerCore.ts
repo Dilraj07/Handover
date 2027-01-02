@@ -26,6 +26,8 @@ export const TRACKER_CONFIG = {
   lkMaxLevel: 3,
   fbMaxErrorPx: 1.5,
   refreshIntervalMs: 500,
+  refreshRetryMs: 150,
+  maxRefreshAgeMs: 1000,
   minActiveTracks: 24,
   minInliers: 12,
   minInlierRatio: 0.65,
@@ -92,10 +94,21 @@ export interface TrackingResult {
   readonly trackSize: Size2D;
   readonly accepted: boolean;
   readonly tipSupported: boolean;
+  readonly supportedMarks?: readonly boolean[];
+  readonly tipOffset?: Point2D | null;
+  readonly markOffsets?: readonly (Point2D | null)[];
+  readonly localGuidance?: LocalGuidance;
   readonly matrix: Matrix3 | null;
   readonly projectedCorners: Quad | null;
   readonly reason: GateRejectionReason | null;
   readonly diagnostics: TrackingDiagnostics;
+}
+
+export interface LocalGuidance {
+  readonly matrix: Matrix3;
+  readonly trackSize: Size2D;
+  readonly tipOffset: Point2D | null;
+  readonly markOffsets: readonly (Point2D | null)[];
 }
 
 /**
@@ -314,6 +327,12 @@ export function maxCornerJumpDiagRatio(prevQuad: Quad, nextQuad: Quad, trackSize
   return maxDist / diag;
 }
 
+export function isTargetSupported(matrix: Matrix3, tip: Point2D, supportCount: number, trackSize: Size2D): boolean {
+  const projected = projectPoint(matrix, tip);
+  return supportCount >= TRACKER_CONFIG.minTipSupportPoints && projected !== null &&
+    projected.x >= 0 && projected.y >= 0 && projected.x < trackSize.width && projected.y < trackSize.height;
+}
+
 /**
  * Checks whether a single candidate homography estimate satisfies all acceptance gates
  * from docs/spec/07-tracking.md section 4.
@@ -434,8 +453,7 @@ export function evaluateTrackingGates(input: {
     );
   }
 
-  const tipSupported =
-    tipSupportCount === null || tipSupportCount >= TRACKER_CONFIG.minTipSupportPoints;
+  const tipSupported = input.tipR === null || isTargetSupported(input.matrix, input.tipR, tipSupportCount ?? 0, input.trackSize);
 
   return {
     accepted: true,
@@ -462,6 +480,10 @@ export interface WatchdogSnapshot {
   readonly lastTrackSize: Size2D | null;
   readonly lastProjectedCorners: Quad | null;
   readonly tipSupported: boolean;
+  readonly supportedMarks: readonly boolean[];
+  readonly tipOffset: Point2D | null;
+  readonly markOffsets: readonly (Point2D | null)[];
+  readonly localGuidance: LocalGuidance | null;
   readonly reason: GateRejectionReason | null;
 }
 
@@ -485,6 +507,10 @@ export class TrackingWatchdog {
   private lastTrackSize: Size2D | null = null;
   private lastProjectedCorners: Quad | null = null;
   private tipSupported = false;
+  private supportedMarks: readonly boolean[] = [];
+  private tipOffset: Point2D | null = null;
+  private markOffsets: readonly (Point2D | null)[] = [];
+  private localGuidance: LocalGuidance | null = null;
   private reason: GateRejectionReason | null = null;
 
   configure(input: { epoch: number; refId: string | null; status?: TrackingStatus }): number {
@@ -516,6 +542,10 @@ export class TrackingWatchdog {
     this.lastMatrix = null;
     this.lastProjectedCorners = null;
     this.tipSupported = false;
+    this.supportedMarks = [];
+    this.tipOffset = null;
+    this.markOffsets = [];
+    this.localGuidance = null;
     this.reason = null;
   }
 
@@ -547,10 +577,12 @@ export class TrackingWatchdog {
       this.lastMatrix = null;
       this.lastProjectedCorners = null;
       this.tipSupported = false;
+      this.localGuidance = null;
       this.reason = null;
       return { used: false, snapshot: this.snapshot(nowMs) };
     }
 
+    this.localGuidance = result.localGuidance ?? null;
     if (!result.accepted || !result.matrix || !result.projectedCorners) {
       this.status = 'lost';
       this.consecutiveAccepted = 0;
@@ -568,6 +600,9 @@ export class TrackingWatchdog {
     this.lastTrackSize = result.trackSize;
     this.lastProjectedCorners = result.projectedCorners;
     this.tipSupported = result.tipSupported;
+    this.supportedMarks = result.supportedMarks ?? [];
+    this.tipOffset = result.tipOffset ?? null;
+    this.markOffsets = result.markOffsets ?? [];
     this.reason = result.reason;
     this.status =
       this.consecutiveAccepted >= TRACKER_CONFIG.lockConsecutiveFrames ? 'locked' : 'acquiring';
@@ -616,6 +651,9 @@ export class TrackingWatchdog {
       this.lastProjectedCorners = null;
       this.tipSupported = false;
     }
+    const localFresh = this.lastSeenCapturedAt !== null &&
+      (nowMs === undefined || nowMs - this.lastSeenCapturedAt <= TRACKER_CONFIG.staleWatchdogMs);
+    if (!localFresh) this.localGuidance = null;
     return {
       status: this.status,
       epoch: this.epoch,
@@ -627,6 +665,10 @@ export class TrackingWatchdog {
       lastTrackSize: this.lastTrackSize,
       lastProjectedCorners: this.lastProjectedCorners,
       tipSupported: this.tipSupported,
+      supportedMarks: this.status === 'locked' ? this.supportedMarks : [],
+      tipOffset: this.status === 'locked' ? this.tipOffset : null,
+      markOffsets: this.status === 'locked' ? this.markOffsets : [],
+      localGuidance: this.localGuidance,
       reason: this.reason,
     };
   }

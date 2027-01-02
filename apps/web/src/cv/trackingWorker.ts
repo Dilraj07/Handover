@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { FrameHistory, HISTORY_LONG_EDGE, type FrameProvenance } from './frameHistory.js';
 import { OpenCvPlanarTracker } from './opencvTracker.js';
 import { computeTrackSize } from './trackerCore.js';
 import type { TrackerWorkerRequest, TrackerWorkerResponse } from './trackingProtocol.js';
@@ -8,6 +9,8 @@ declare const self: DedicatedWorkerGlobalScope;
 let tracker: OpenCvPlanarTracker | null = null;
 let scratchCanvas: OffscreenCanvas | null = null;
 let scratchCtx: OffscreenCanvasRenderingContext2D | null = null;
+const history = new FrameHistory();
+let historyExpiryTimer: ReturnType<typeof setTimeout> | undefined;
 
 function post(msg: TrackerWorkerResponse): void {
   self.postMessage(msg);
@@ -34,24 +37,71 @@ function getRgbaFromBitmap(bitmap: ImageBitmap, longEdge: number): {
   return { rgba: img.data, width: target.width, height: target.height };
 }
 
+function historyNow(): number {
+  return performance.timeOrigin + performance.now();
+}
+
+function scheduleHistoryExpiry(): void {
+  clearTimeout(historyExpiryTimer);
+  historyExpiryTimer = undefined;
+  const expiresAt = history.expiresAt;
+  if (expiresAt === null) return;
+  historyExpiryTimer = setTimeout(() => {
+    history.expire(historyNow());
+    scheduleHistoryExpiry();
+  }, Math.max(1, Math.ceil(expiresAt - historyNow()) + 1));
+}
+
+function postHistoryState(historyId: number, accepted: boolean): void {
+  const frames = history.recent(historyId, historyNow());
+  post({
+    type: 'history.state', historyId, accepted, frameCount: frames.length,
+    retainedBytes: history.currentScope?.historyId === historyId ? history.retainedBytes : 0,
+    latestFrameId: frames.at(-1)?.frameId ?? null,
+  });
+  scheduleHistoryExpiry();
+}
+
+function storeHistoryFrame(bitmap: ImageBitmap, frame: FrameProvenance): boolean {
+  const scope = history.currentScope;
+  if (scope?.historyId !== frame.historyId) return false;
+  if (bitmap.width !== scope.width || bitmap.height !== scope.height) {
+    history.clear(frame.historyId);
+    return false;
+  }
+  const now = historyNow();
+  if (!history.mayCapture(frame, now)) return false;
+
+  let rgba: Uint8ClampedArray | undefined;
+  try {
+    const image = getRgbaFromBitmap(bitmap, HISTORY_LONG_EDGE);
+    rgba = image.rgba;
+    const { width, height } = image;
+    const pixels = new Uint8Array(width * height);
+    for (let i = 0, offset = 0; i < pixels.length; i++, offset += 4) {
+      pixels[i] = (77 * (rgba[offset] ?? 0) + 150 * (rgba[offset + 1] ?? 0) + 29 * (rgba[offset + 2] ?? 0)) >> 8;
+    }
+    const { historyId, frameId, capturedAt, mediaTime } = frame;
+    return history.append({ historyId, frameId, capturedAt, ...(mediaTime === undefined ? {} : { mediaTime }), width, height, pixels }, historyNow());
+  } finally {
+    if (rgba) rgba.fill(0);
+    if (scratchCanvas) scratchCtx?.clearRect(0, 0, scratchCanvas.width, scratchCanvas.height);
+  }
+}
+
 /**
  * Loads self-hosted OpenCV.js cleanly, handling Emscripten's thenable quirk
  * where resolving `instance` directly into a native Promise hangs infinitely.
  */
-async function loadOpenCvSameOrigin(scriptUrl: string): Promise<unknown> {
+async function loadOpenCvSameOrigin(scriptUrl: string): Promise<{ cv: unknown }> {
   const resolved = new URL(scriptUrl, self.location.href);
   if (resolved.origin !== self.location.origin) {
     throw new Error('Refusing cross-origin OpenCV.js script');
   }
-  const resp = await fetch(resolved.href, { credentials: 'same-origin' });
-  if (!resp.ok) {
-    throw new Error(`OpenCV.js unavailable (HTTP ${resp.status})`);
-  }
-  // Load via importScripts for classic worker or module-safe global evaluation check.
-  if (typeof self.importScripts === 'function') {
+  try {
     self.importScripts(resolved.href);
-  } else {
-    throw new Error('Classic worker importScripts unavailable for OpenCV.js');
+  } catch {
+    throw new Error('The local vision engine could not be loaded.');
   }
 
   const globalCv = (self as unknown as { cv?: unknown }).cv;
@@ -59,7 +109,7 @@ async function loadOpenCvSameOrigin(scriptUrl: string): Promise<unknown> {
     throw new Error('OpenCV.js did not expose global cv');
   }
   if (typeof (globalCv as { Mat?: unknown }).Mat === 'function') {
-    return globalCv;
+    return { cv: globalCv };
   }
 
   let readyCv: unknown = null;
@@ -76,16 +126,38 @@ async function loadOpenCvSameOrigin(scriptUrl: string): Promise<unknown> {
   if (!readyCv || typeof (readyCv as { Mat?: unknown }).Mat !== 'function') {
     throw new Error('OpenCV.js Mat constructor unavailable after init');
   }
-  return readyCv;
+  return { cv: readyCv };
 }
 
 self.onmessage = (event: MessageEvent<TrackerWorkerRequest>) => {
   const msg = event.data;
   if (!msg) return;
 
+  if (msg.type === 'history.start') {
+    postHistoryState(msg.scope.historyId, history.start(msg.scope));
+    return;
+  }
+  if (msg.type === 'history.clear' || msg.type === 'history.status') {
+    postHistoryState(msg.historyId, msg.type === 'history.clear' ? history.clear(msg.historyId) :
+      history.currentScope?.historyId === msg.historyId);
+    return;
+  }
+  if (msg.type === 'history.frame') {
+    let accepted = false;
+    try {
+      accepted = storeHistoryFrame(msg.bitmap, msg);
+    } catch {
+      history.clear(msg.historyId);
+    } finally {
+      msg.bitmap.close();
+    }
+    postHistoryState(msg.historyId, accepted);
+    return;
+  }
+
   if (msg.type === 'init') {
     void loadOpenCvSameOrigin(msg.scriptUrl)
-      .then((cv) => {
+      .then(({ cv }) => {
         tracker?.dispose();
         tracker = new OpenCvPlanarTracker(cv);
         post({ type: 'ready' });
@@ -140,7 +212,7 @@ self.onmessage = (event: MessageEvent<TrackerWorkerRequest>) => {
         refId: msg.refId,
         generation: msg.generation,
         capturedAt: msg.capturedAt,
-      });
+      }, msg.markTargets);
       post({ type: 'frame_result', result });
     } catch (err) {
       post({
@@ -164,6 +236,8 @@ self.onmessage = (event: MessageEvent<TrackerWorkerRequest>) => {
   }
 
   if (msg.type === 'dispose') {
+    history.clear(history.currentScope?.historyId ?? 0);
+    clearTimeout(historyExpiryTimer);
     tracker?.dispose();
     tracker = null;
     scratchCanvas = null;

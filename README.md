@@ -4,6 +4,8 @@
 
 A **learner** opens a link on a phone, approves a remote **helper** via a single-use invite and pairing phrase, and points the rear camera at a flat, textured control panel. The learner captures an immutable, numbered still frame; the helper draws an arrow on that still; the learner's browser tracks the surface on-device (OpenCV.js WASM in a Web Worker) so the arrow stays attached over the live feed—and **immediately hides** if tracking is lost, ambiguous, or stale.
 
+A mark can also follow small independent movements when the camera can see the same distinctive detail on the target and the reference surface still aligns. The live view hides a mark if its target becomes ambiguous or moves out of view.
+
 ---
 
 ## Status
@@ -22,6 +24,8 @@ A **learner** opens a link on a phone, approves a remote **helper** via a single
 | **B1–B3** Tutorials (M2), Cloud library (M3), Ghost Hands (M4) | `unstarted` | Post-M1 |
 
 > Live progress and exact verification logs live in [work/ledger.md](work/ledger.md).
+
+The active learner camera stays on when switching tabs or windows. Pause camera and End help stop capture. After a pause, resuming requires an explicit action and a fresh still for guidance. On a shared still, the helper can add up to twelve colored arrows, circles, and numbered pins, undo the last mark, or clear the image. Either participant can enable and mute their own microphone after approval. The web build generates `/cv/opencv.js` with static JavaScript wrappers for the pinned vision engine. If the worker cannot load, still-image guidance remains available. M1 still needs an authorized HTTPS pilot on two physical devices, forced TURN, the held-out tracking corpus, the 30-minute device run, and manual accessibility and privacy checks. [Staging readiness checklist](deploy/cloud/README.md) · [M1 verification gates](docs/spec/12-tests.md)
 
 ---
 

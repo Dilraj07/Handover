@@ -1,4 +1,5 @@
-import type { ActiveRole, PeerLink } from '@handover/contracts';
+import type { ActiveRole, GuidanceCapabilities, PeerLink } from '@handover/contracts';
+import { bindGuidanceV2Handshake, GUIDANCE_V2_CHANNEL_LABEL } from './guidanceV2Handshake.js';
 import { BoundedIceBuffer } from './iceBuffer.js';
 
 export const GUIDANCE_CHANNEL_LABEL = 'guidance.v1';
@@ -28,6 +29,7 @@ export interface WebRtcPeerLinkOptions {
   readonly role: ActiveRole;
   readonly iceServers: RTCIceServer[];
   readonly iceTransportPolicy?: RTCIceTransportPolicy;
+  readonly discoverGuidanceV2?: (signal: AbortSignal) => Promise<GuidanceCapabilities | null>;
   readonly signal: PeerLinkSignalOutput;
   readonly callbacks: PeerLinkCallbacks;
 }
@@ -41,8 +43,9 @@ export interface WebRtcPeerLinkOptions {
 export class WebRtcPeerLink implements PeerLink {
   private pc: RTCPeerConnection | null = null;
   private channel: RTCDataChannel | null = null;
-  private videoSender: RTCRtpSender | null = null;
+  private videoTransceiver: RTCRtpTransceiver | null = null;
   private audioSender: RTCRtpSender | null = null;
+  private helperAudioTransceiver: RTCRtpTransceiver | null = null;
   private readonly iceBuffer = new BoundedIceBuffer();
   private readonly polite: boolean;
 
@@ -53,6 +56,10 @@ export class WebRtcPeerLink implements PeerLink {
   private pendingAudioTrack: MediaStreamTrack | null = null;
   private disposed = false;
   private queue: Promise<void> = Promise.resolve();
+  private guidanceV2Abort: AbortController | null = null;
+  private guidanceV2Agreement: Promise<GuidanceCapabilities | null> | null = null;
+  private closeGuidanceV2: (() => void) | null = null;
+  private v2Ready = false;
 
   constructor(private readonly options: WebRtcPeerLinkOptions) {
     this.polite = options.role === 'helper';
@@ -64,6 +71,10 @@ export class WebRtcPeerLink implements PeerLink {
 
   get dataChannelOpen(): boolean {
     return this.channel?.readyState === 'open';
+  }
+
+  get guidanceV2Ready(): boolean {
+    return this.v2Ready;
   }
 
   async start(): Promise<void> {
@@ -106,6 +117,9 @@ export class WebRtcPeerLink implements PeerLink {
       if (this.disposed) return;
       if (ev.channel.label === GUIDANCE_CHANNEL_LABEL) {
         this.bindChannel(ev.channel);
+      } else if (ev.channel.label === GUIDANCE_V2_CHANNEL_LABEL) {
+        if (this.options.role !== 'helper' || !this.options.discoverGuidanceV2) ev.channel.close();
+        else this.bindGuidanceV2(ev.channel);
       }
     };
 
@@ -117,7 +131,7 @@ export class WebRtcPeerLink implements PeerLink {
     if (this.options.role === 'learner') {
       const videoTx = pc.addTransceiver('video', { direction: 'sendonly' });
       const audioTx = pc.addTransceiver('audio', { direction: 'sendrecv' });
-      this.videoSender = videoTx.sender;
+      this.videoTransceiver = videoTx;
       this.audioSender = audioTx.sender;
 
       const ch = pc.createDataChannel(GUIDANCE_CHANNEL_LABEL, { ordered: true });
@@ -132,9 +146,12 @@ export class WebRtcPeerLink implements PeerLink {
     ch.onopen = () => {
       if (this.disposed) return;
       this.options.callbacks.onChannelOpen?.(ch);
+      if (this.options.discoverGuidanceV2) void this.prepareGuidanceV2();
     };
     ch.onclose = () => {
       if (this.disposed) return;
+      this.guidanceV2Abort?.abort();
+      this.closeGuidanceV2?.();
       this.options.callbacks.onChannelClose?.();
     };
     ch.onmessage = (ev) => {
@@ -147,15 +164,49 @@ export class WebRtcPeerLink implements PeerLink {
     };
   }
 
+  private discoverGuidanceV2(): Promise<GuidanceCapabilities | null> {
+    if (!this.guidanceV2Agreement && this.options.discoverGuidanceV2) {
+      this.guidanceV2Abort = new AbortController();
+      this.guidanceV2Agreement = this.options.discoverGuidanceV2(this.guidanceV2Abort.signal).catch(() => null);
+    }
+    return this.guidanceV2Agreement ?? Promise.resolve(null);
+  }
+
+  private async prepareGuidanceV2(): Promise<void> {
+    const common = await this.discoverGuidanceV2();
+    if (!common || this.options.role !== 'learner' || this.disposed || !this.pc ||
+      !this.dataChannelOpen || this.closeGuidanceV2) return;
+    try {
+      this.bindGuidanceV2(this.pc.createDataChannel(GUIDANCE_V2_CHANNEL_LABEL, { ordered: true }));
+    } catch {
+      // The optional probe can fail independently of the v1 call.
+    }
+  }
+
+  private bindGuidanceV2(channel: RTCDataChannel): void {
+    if (this.closeGuidanceV2 || !channel.ordered || channel.maxRetransmits !== null || channel.maxPacketLifeTime !== null) {
+      channel.close();
+      return;
+    }
+    this.closeGuidanceV2 = bindGuidanceV2Handshake(channel, this.options.role, this.discoverGuidanceV2(), (ready) => {
+      this.v2Ready = ready;
+    });
+  }
+
   async setVideoTrack(track: MediaStreamTrack | null): Promise<void> {
-    if (!this.videoSender || this.disposed) return;
-    await this.videoSender.replaceTrack(track);
+    const transceiver = this.videoTransceiver;
+    if (!transceiver || this.disposed) return;
+    transceiver.direction = track ? 'sendonly' : 'inactive';
+    await transceiver.sender.replaceTrack(track);
   }
 
   async setAudioTrack(track: MediaStreamTrack | null): Promise<void> {
     this.pendingAudioTrack = track;
     if (!this.audioSender || this.disposed) return;
     await this.audioSender.replaceTrack(track);
+    if (this.helperAudioTransceiver && this.pendingAudioTrack === track) {
+      this.helperAudioTransceiver.direction = track ? 'sendrecv' : 'recvonly';
+    }
   }
 
   handleRemoteDescription(msg: {
@@ -248,6 +299,7 @@ export class WebRtcPeerLink implements PeerLink {
     if (!audioTx) return;
     audioTx.direction = this.pendingAudioTrack ? 'sendrecv' : 'recvonly';
     this.audioSender = audioTx.sender;
+    this.helperAudioTransceiver = audioTx;
   }
 
   private async createAndSendOffer(): Promise<void> {
@@ -314,6 +366,10 @@ export class WebRtcPeerLink implements PeerLink {
     this.channel.send(chunk);
   }
 
+  get bufferedAmount(): number {
+    return this.channel?.bufferedAmount ?? 0;
+  }
+
   async restartIce(): Promise<void> {
     if (!this.pc || this.disposed) return;
     this.pc.restartIce();
@@ -325,6 +381,8 @@ export class WebRtcPeerLink implements PeerLink {
 
   cleanup(): void {
     this.disposed = true;
+    this.guidanceV2Abort?.abort();
+    this.closeGuidanceV2?.();
     this.iceBuffer.clear();
     if (this.channel) {
       this.channel.onopen = null;
@@ -350,7 +408,8 @@ export class WebRtcPeerLink implements PeerLink {
       }
       this.pc = null;
     }
-    this.videoSender = null;
+    this.videoTransceiver = null;
     this.audioSender = null;
+    this.helperAudioTransceiver = null;
   }
 }

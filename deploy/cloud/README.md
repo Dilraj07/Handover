@@ -6,11 +6,7 @@
 
 - [ ] Cloudflare account authorized for **Workers + SQLite Durable Objects** (confirm free/budget quota limits before enabling public traffic).
 - [ ] Dedicated staging HTTPS origin configured (e.g., `https://staging.example.com`) and set as `APP_ORIGIN` in Wrangler staging env.
-- [ ] Self-hosted OpenCV.js WASM file provisioned at `/cv/opencv.js` matching pinned digest:
-  - Package: `@techstark/opencv-js@4.10.0-release.1`
-  - SHA-256: `19b46167b59efbef9cc3836264b0b657110833e4b1df84282004b8b3141c048d`
-  - Bytes: `10,378,215`
-  - Note: without `/cv/opencv.js`, the client automatically falls back to still-only guidance (`unavailable`).
+- [ ] Confirm staging serves the built OpenCV.js WASM loader at `/cv/opencv.js` with the digest from the release manifest. The web build verifies the upstream package against [the source manifest](../../assets/cv/manifest.json) before generating the loader. Confirm the tracking worker initializes under the staging script policy.
 - [ ] Short-lived **TURN credential issuer** configured (`TURN_ISSUER_URL`, `TURN_API_TOKEN` as Worker secrets) — otherwise `POST /api/v1/rooms/{id}/turn` fails closed (`503`) and only direct peer-to-peer connects work.
 - [ ] Verify HSTS header **after** staging TLS is confirmed working (`Strict-Transport-Security: max-age=31536000; includeSubDomains`).
 
@@ -24,7 +20,7 @@ npm run verify
 ```
 
 Confirm:
-- `lint`, `typecheck` (5/5 workspaces), `contracts:check` (11/11), `vitest` (20/20 files, 71/71 tests) exit `0`.
+- `lint`, `typecheck`, `contracts:check`, and the full `vitest` suite exit `0`. Record the observed test counts with the build digest.
 - `test:rooms` (R01–R05), `test:vision`, `test:tracking` (V01–V05), `test:webrtc` (M01/M02), `test:e2e`, `test:a11y` (U01/P01), and `test:release` exit `0`.
 - Record build SHA-256 manifest from `npm run test:release` output.
 

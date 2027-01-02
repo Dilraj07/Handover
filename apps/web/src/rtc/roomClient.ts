@@ -3,6 +3,7 @@ import {
   DecisionResponseSchema,
   DeleteRoomResponseSchema,
   ErrorEnvelopeSchema,
+  GuidanceCapabilitiesSchema,
   PROTOCOL_VERSION,
   RedeemInviteResponseSchema,
   RoomStateResponseSchema,
@@ -13,6 +14,7 @@ import {
   type DecisionResponse,
   type DeleteRoomResponse,
   type ErrorCode,
+  type GuidanceCapabilities,
   type RedeemInviteResponse,
   type RoomStateResponse,
   type RoomTransport,
@@ -162,6 +164,28 @@ export class HttpRoomTransport implements RoomTransport {
         return { turn: null, relayAvailable: false };
       }
       throw err;
+    }
+  }
+
+  async discoverGuidanceV2(epoch: number, stop: AbortSignal): Promise<GuidanceCapabilities | null> {
+    if (!this.roomId) return null;
+    const path = `/api/v1/rooms/${this.roomId}/guidance-capabilities`;
+    try {
+      const signal = AbortSignal.any([stop, AbortSignal.timeout(2_000)]);
+      let common = GuidanceCapabilitiesSchema.parse(await this.requestJson(path, {
+        method: 'PUT',
+        signal,
+        body: JSON.stringify({ epoch, supportedGuidanceVersions: [1, 2], features: [] }),
+      }));
+      while (common.epoch === epoch && common.commonGuidanceVersion === 1 && !signal.aborted) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+        signal.throwIfAborted();
+        common = GuidanceCapabilitiesSchema.parse(await this.requestJson(path, { method: 'GET', signal }));
+      }
+      return !signal.aborted && common.epoch === epoch && common.commonGuidanceVersion === 2 &&
+        common.commonFeatures.length === 0 ? common : null;
+    } catch {
+      return null;
     }
   }
 

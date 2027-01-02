@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { AppConfigSchema } from './config.js';
+import { GuidanceCapabilitiesSchema, GuidanceOfferSchema, GuidanceV2HelloSchema } from './guidanceCapabilities.js';
 import { ErrorEnvelopeSchema, HealthzResponseSchema, ReadyzResponseSchema } from './health.js';
 import { ControlMessageSchema } from './protocol.js';
 import {
@@ -30,6 +31,9 @@ const TARGETS = [
   { name: 'turn-response.schema.json', schema: TurnResponseSchema },
   { name: 'signaling-frame.schema.json', schema: SignalingFrameSchema },
   { name: 'control-message.schema.json', schema: ControlMessageSchema },
+  { name: 'guidance-offer.schema.json', schema: GuidanceOfferSchema },
+  { name: 'guidance-capabilities.schema.json', schema: GuidanceCapabilitiesSchema },
+  { name: 'guidance-v2-hello.schema.json', schema: GuidanceV2HelloSchema },
 ] as const;
 
 async function main(): Promise<void> {

@@ -8,13 +8,25 @@ import {
 } from '@handover/geometry';
 import {
   TRACKER_CONFIG,
+  countTipSupportPoints,
   evaluateTrackingGates,
+  isTargetSupported,
   rescalePoint,
   selectRatioMutualMatches,
   type RawMatch,
   type TrackerFrameMeta,
   type TrackingResult,
 } from './trackerCore.js';
+import { locateTarget, type GrayImage } from './targetAppearance.js';
+
+interface ConfirmedTarget {
+  readonly tip: Point2D;
+  readonly offset: Point2D;
+  readonly position: Point2D;
+  readonly capturedAt: number;
+  readonly generation: number;
+  readonly confirmations: number;
+}
 
 interface CvDisposable {
   delete(): void;
@@ -169,6 +181,9 @@ export class OpenCvPlanarTracker {
   private refCornersR: Quad | null = null;
   private refKeypointsR: Point2D[] = [];
   private refDescriptors: CvMatLike | null = null;
+  private refGray: GrayImage | null = null;
+  private confirmedTip: ConfirmedTarget | null = null;
+  private confirmedMarks: readonly (ConfirmedTarget | null)[] = [];
   private tipR: Point2D | null = null;
 
   // Persistent tracking state (reused grayscale buffers, zero drift chain)
@@ -180,6 +195,7 @@ export class OpenCvPlanarTracker {
   private prevValidQuad: Quad | null = null;
   private locked = false;
   private lastAcquireMs = -Infinity;
+  private lastRefreshAttemptMs = -Infinity;
 
   constructor(rawCv: unknown) {
     this.cv = rawCv as CvRuntimeLike;
@@ -219,9 +235,6 @@ export class OpenCvPlanarTracker {
     ];
     const areaLocal = Math.abs(polygonSignedArea(cornersLocal));
     const areaRatio = areaLocal / Math.max(1, input.width * input.height);
-    if (areaRatio < TRACKER_CONFIG.minPanelAreaRatio) {
-      return { ok: false, reason: 'INSUFFICIENT_AREA', areaRatio, featureCount: 0, orbKeypoints: 0 };
-    }
 
     const temp: CvDisposable[] = [];
     const own = <T extends CvDisposable>(obj: T): T => {
@@ -234,6 +247,17 @@ export class OpenCvPlanarTracker {
       src.data.set(input.rgba);
       const gray = own(new this.cv.Mat());
       this.cv.cvtColor(src, gray, this.cv.COLOR_RGBA2GRAY);
+      this.refSize = refSizeR;
+      this.refCornersR = [
+        rescalePoint(cornersLocal[0], imgSize, refSizeR),
+        rescalePoint(cornersLocal[1], imgSize, refSizeR),
+        rescalePoint(cornersLocal[2], imgSize, refSizeR),
+        rescalePoint(cornersLocal[3], imgSize, refSizeR),
+      ];
+      this.refGray = { ...imgSize, data: new Uint8Array(gray.data) };
+      if (areaRatio < TRACKER_CONFIG.minPanelAreaRatio) {
+        return { ok: true, areaRatio, featureCount: 0, orbKeypoints: 0 };
+      }
 
       // Build binary quad mask in JavaScript (portable across all OpenCV.js builds)
       const mask = own(new this.cv.Mat(input.height, input.width, this.cv.CV_8UC1));
@@ -251,7 +275,7 @@ export class OpenCvPlanarTracker {
       this.cv.goodFeaturesToTrack(gray, corners, 200, 0.01, 6, mask);
       const featureCount = corners.rows;
       if (featureCount < TRACKER_CONFIG.minInitFeatures) {
-        return { ok: false, reason: 'INSUFFICIENT_TEXTURE', areaRatio, featureCount, orbKeypoints: 0 };
+        return { ok: true, areaRatio, featureCount, orbKeypoints: 0 };
       }
 
       const kp = own(new this.cv.KeyPointVector());
@@ -261,7 +285,7 @@ export class OpenCvPlanarTracker {
 
       if (orbKeypoints < TRACKER_CONFIG.minAcquireCandidates || desc.empty()) {
         desc.delete();
-        return { ok: false, reason: 'NO_ORB_FEATURES', areaRatio, featureCount, orbKeypoints };
+        return { ok: true, areaRatio, featureCount, orbKeypoints };
       }
 
       const ptsR: Point2D[] = [];
@@ -270,13 +294,6 @@ export class OpenCvPlanarTracker {
         ptsR.push(rescalePoint({ x: pt.x, y: pt.y }, imgSize, refSizeR));
       }
 
-      this.refSize = refSizeR;
-      this.refCornersR = [
-        rescalePoint(cornersLocal[0], imgSize, refSizeR),
-        rescalePoint(cornersLocal[1], imgSize, refSizeR),
-        rescalePoint(cornersLocal[2], imgSize, refSizeR),
-        rescalePoint(cornersLocal[3], imgSize, refSizeR),
-      ];
       this.refKeypointsR = ptsR;
       this.refDescriptors = desc;
       this.locked = false;
@@ -298,11 +315,15 @@ export class OpenCvPlanarTracker {
     width: number,
     height: number,
     meta: TrackerFrameMeta,
+    markTargets: readonly (readonly [number, number])[] = [],
   ): TrackingResult {
     const t0 = nowMs();
     const trackSize: Size2D = { width, height };
+    const refSize = this.refSize;
+    const refCorners = this.refCornersR;
+    const refGray = this.refGray;
 
-    if (!this.refCornersR || !this.refDescriptors || this.refKeypointsR.length < TRACKER_CONFIG.minAcquireCandidates) {
+    if (!refSize || !refCorners || !refGray) {
       return {
         ...meta,
         trackSize,
@@ -343,10 +364,14 @@ export class OpenCvPlanarTracker {
         this.prevGray !== null &&
         this.prevGraySize?.width === width &&
         this.prevGraySize?.height === height &&
-        this.activeRefPts.length >= TRACKER_CONFIG.minActiveTracks &&
-        meta.capturedAt - this.lastAcquireMs < TRACKER_CONFIG.refreshIntervalMs;
+        this.activeRefPts.length >= TRACKER_CONFIG.minInliers &&
+        meta.capturedAt - this.lastAcquireMs < TRACKER_CONFIG.maxRefreshAgeMs;
 
-      const mode: 'acquire' | 'track' | 'refresh' = canTrack
+      const refreshDue = this.activeRefPts.length < TRACKER_CONFIG.minActiveTracks ||
+        meta.capturedAt - this.lastAcquireMs >= TRACKER_CONFIG.refreshIntervalMs;
+      const tryRefresh = refreshDue && meta.capturedAt - this.lastRefreshAttemptMs >= TRACKER_CONFIG.refreshRetryMs;
+
+      const mode: 'acquire' | 'track' | 'refresh' = canTrack && !tryRefresh
         ? 'track'
         : this.locked
           ? 'refresh'
@@ -363,12 +388,21 @@ export class OpenCvPlanarTracker {
 
       // Fall back immediately to ORB acquire/refresh if LK drops below threshold
       let effectiveMode = mode;
-      if (refMatches.length < TRACKER_CONFIG.minInliers) {
+      const waitingForPanelRetry = !this.locked && markTargets.length > 0 &&
+        meta.capturedAt - this.lastRefreshAttemptMs < TRACKER_CONFIG.refreshRetryMs;
+      if (refMatches.length < TRACKER_CONFIG.minInliers && !waitingForPanelRetry) {
         effectiveMode = this.locked ? 'refresh' : 'acquire';
         const orbRes = this.runOrbAcquire(curGray);
         refMatches = orbRes.refPts;
         trackMatches = orbRes.trackPts;
-        this.lastAcquireMs = meta.capturedAt;
+        this.lastRefreshAttemptMs = meta.capturedAt;
+        if (effectiveMode === 'refresh' && canTrack && this.prevGray &&
+          refMatches.length < TRACKER_CONFIG.minInliers && mode === 'refresh') {
+          const flow = this.runForwardBackwardLk(this.prevGray, curGray, this.activeRefPts, this.activeTrackPts, width, height);
+          refMatches = flow.refPts;
+          trackMatches = flow.trackPts;
+          effectiveMode = 'track';
+        }
       }
 
       const candidateCount = refMatches.length;
@@ -413,7 +447,7 @@ export class OpenCvPlanarTracker {
 
       const gate = evaluateTrackingGates({
         matrix,
-        refCorners: this.refCornersR,
+        refCorners,
         refInliers,
         reprojErrorsPx: reprojErrors,
         candidateCount,
@@ -425,6 +459,7 @@ export class OpenCvPlanarTracker {
       });
 
       if (gate.accepted && gate.projectedCorners) {
+        if (effectiveMode !== 'track') this.lastAcquireMs = meta.capturedAt;
         this.locked = true;
         this.activeRefPts = refInliers;
         this.activeTrackPts = trackInliers;
@@ -442,14 +477,46 @@ export class OpenCvPlanarTracker {
       this.prevGraySize = trackSize;
       this.prevTrackSize = trackSize;
 
+      const current = { ...trackSize, data: curGray.data };
+      const targetMatrix: Matrix3 = gate.accepted && matrix ? matrix : [width / refSize.width, 0, 0, 0, height / refSize.height, 0, 0, 0, 1];
+      const isRecent = (previous: ConfirmedTarget | null | undefined): previous is ConfirmedTarget =>
+        !!previous && previous.generation === meta.generation &&
+        meta.capturedAt - previous.capturedAt <= TRACKER_CONFIG.staleWatchdogMs;
+      const confirm = (tip: Point2D, previous: ConfirmedTarget | null | undefined): ConfirmedTarget | null => {
+        const center = projectPoint(targetMatrix, tip);
+        if (!center) return null;
+        const recent = isRecent(previous) && previous.tip.x === tip.x && previous.tip.y === tip.y ? previous : null;
+        const support = gate.accepted && isTargetSupported(targetMatrix, tip, countTipSupportPoints(refInliers, tip, refCorners), trackSize);
+        const searchOffset = recent ? { x: recent.position.x - center.x, y: recent.position.y - center.y } : { x: 0, y: 0 };
+        const offset = locateTarget(tip, targetMatrix, refSize, refGray, current, support, searchOffset);
+        return offset ? {
+          tip, offset, position: { x: center.x + offset.x, y: center.y + offset.y },
+          capturedAt: meta.capturedAt, generation: meta.generation,
+          confirmations: (recent?.confirmations ?? 0) + 1,
+        } : null;
+      };
+      const tip = this.tipR ? confirm(this.tipR, this.confirmedTip) : null;
+      const marks = markTargets.map(([u, v], i) => confirm({ x: u * refSize.width, y: v * refSize.height }, this.confirmedMarks[i]));
+      this.confirmedTip = tip ?? (this.tipR && isRecent(this.confirmedTip) ? { ...this.confirmedTip, confirmations: 0 } : null);
+      this.confirmedMarks = marks.map((mark, i) => {
+        const previous = this.confirmedMarks[i];
+        return mark ?? (isRecent(previous) ? { ...previous, confirmations: 0 } : null);
+      });
+      const tipSupported = this.tipR ? tip !== null : gate.tipSupported;
+      const lockedOffset = (target: ConfirmedTarget | null) =>
+        target && target.confirmations >= TRACKER_CONFIG.lockConsecutiveFrames ? target.offset : null;
       return {
         ...meta,
         trackSize,
         accepted: gate.accepted,
-        tipSupported: gate.tipSupported,
+        tipSupported,
+        tipOffset: tip?.offset ?? null,
+        supportedMarks: marks.map((mark) => mark !== null),
+        markOffsets: marks.map((mark) => mark?.offset ?? null),
+        localGuidance: { matrix: targetMatrix, trackSize, tipOffset: lockedOffset(tip), markOffsets: marks.map(lockedOffset) },
         matrix: gate.accepted ? matrix : null,
         projectedCorners: gate.accepted ? gate.projectedCorners : null,
-        reason: gate.reason,
+        reason: gate.reason ?? (tipSupported ? null : { code: 'LOW_TIP_SUPPORT', detail: 'Target appearance changed' }),
         diagnostics: gate.diagnostics,
       };
     } finally {
@@ -589,6 +656,9 @@ export class OpenCvPlanarTracker {
     this.prevGraySize = null;
     this.prevTrackSize = null;
     this.refSize = null;
+    this.refGray = null;
+    this.confirmedTip = null;
+    this.confirmedMarks = [];
     this.refCornersR = null;
     this.refKeypointsR = [];
     this.activeRefPts = [];
@@ -597,6 +667,7 @@ export class OpenCvPlanarTracker {
     this.tipR = null;
     this.locked = false;
     this.lastAcquireMs = -Infinity;
+    this.lastRefreshAttemptMs = -Infinity;
   }
 
   dispose(): void {

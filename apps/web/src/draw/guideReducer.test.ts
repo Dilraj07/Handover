@@ -3,6 +3,7 @@ import {
   applyDrawClear,
   applyDrawPut,
   applyLocalClear,
+  applyMarksChange,
   createInitialGuideState,
   isAckOverdue,
   markReferenceReady,
@@ -119,5 +120,18 @@ describe('guideReducer revision ownership (C04)', () => {
     const s = { ...createInitialGuideState(1), pendingAckActionId: 'a9', pendingAckSinceMs: 1000 };
     expect(isAckOverdue(s, 2999)).toBe(false);
     expect(isAckOverdue(s, 3000)).toBe(true);
+  });
+
+  it('keeps multiple bounded marks and rejects an out-of-panel or stale edit', () => {
+    const state = setActiveReference(createInitialGuideState(3), { epoch: 3, refId: REF_ID, corners: CORNERS, ready: true });
+    const action = { sender: 'helper', epoch: 3, refId: REF_ID, actionId: 'mark1', baseRev: 0 } as const;
+    const first = applyMarksChange(state, action, { kind: 'circle', color: 'yellow', tip: [0.5, 0.5] });
+    if (!first.ok) throw new Error(first.reason);
+    expect(applyMarksChange(first.state, { ...action, actionId: 'mark2' }, null)).toMatchObject({ ok: false, reason: 'STALE_REV' });
+    expect(applyMarksChange(first.state, { ...action, actionId: 'mark2', baseRev: 1 }, { kind: 'pin', color: 'teal', tip: [0.9, 0.5] })).toMatchObject({ ok: false, reason: 'OUT_OF_BOUNDS' });
+    const second = applyMarksChange(first.state, { ...action, actionId: 'mark2', baseRev: 1 }, { kind: 'pin', color: 'teal', tip: [0.7, 0.5] });
+    expect(second.state.marks.map((mark) => mark.kind)).toEqual(['circle', 'pin']);
+    const full = { ...second.state, marks: Array.from({ length: 12 }, () => ({ kind: 'pin', color: 'teal', tip: [0.7, 0.5] } as const)) };
+    expect(applyMarksChange(full, { ...action, actionId: 'mark3', baseRev: 2 }, { kind: 'pin', color: 'teal', tip: [0.7, 0.5] })).toMatchObject({ ok: false, reason: 'BUSY' });
   });
 });

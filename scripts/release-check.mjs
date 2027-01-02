@@ -37,9 +37,11 @@ async function main() {
   }
 
   const files = await collectFiles(distDir);
-  if (!files.some((f) => f.endsWith('index.html'))) {
-    console.error('FAIL: apps/web/dist/index.html is missing.');
-    process.exit(1);
+  for (const required of ['index.html', join('cv', 'opencv.js'), join('cv', 'LICENSE.txt')]) {
+    if (!files.includes(join(distDir, required))) {
+      console.error(`FAIL: required web asset ${required} is missing. Rebuild the web app.`);
+      process.exit(1);
+    }
   }
 
   const failures = [];

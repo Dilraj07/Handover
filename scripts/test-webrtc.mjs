@@ -7,10 +7,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { chromium } from 'playwright-core';
+import { build as viteBuild } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const iceBufferSrcPath = join(root, 'apps', 'web', 'src', 'rtc', 'iceBuffer.ts');
 const peerLinkSrcPath = join(root, 'apps', 'web', 'src', 'rtc', 'peerLink.ts');
+const captureSrcPath = join(root, 'apps', 'web', 'src', 'media', 'capture.ts');
 
 function findBrowserExecutable() {
   const candidates =
@@ -40,8 +41,15 @@ function transpileEs(code) {
 }
 
 async function main() {
-  const iceBufferJs = transpileEs(await readFile(iceBufferSrcPath, 'utf8'));
-  const peerLinkJs = transpileEs(await readFile(peerLinkSrcPath, 'utf8'));
+  const bundle = await viteBuild({
+    configFile: false,
+    logLevel: 'silent',
+    build: { write: false, lib: { entry: peerLinkSrcPath, formats: ['es'] } },
+  });
+  const output = Array.isArray(bundle) ? bundle[0] : bundle;
+  const peerLinkJs = output.output.find((entry) => entry.type === 'chunk' && entry.isEntry)?.code;
+  assert.ok(peerLinkJs, 'expected the bundled peer entry');
+  const captureJs = transpileEs(await readFile(captureSrcPath, 'utf8'));
 
   const html = `<!doctype html>
     <html>
@@ -123,14 +131,14 @@ async function main() {
       res.end(html);
       return;
     }
-    if (url === '/rtc/iceBuffer.js') {
-      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
-      res.end(iceBufferJs);
-      return;
-    }
     if (url === '/rtc/peerLink.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
       res.end(peerLinkJs);
+      return;
+    }
+    if (url === '/media/capture.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.end(captureJs);
       return;
     }
     res.writeHead(404);
@@ -168,6 +176,38 @@ async function main() {
       learnerPage.goto(baseUrl, { waitUntil: 'load' }),
       helperPage.goto(baseUrl, { waitUntil: 'load' }),
     ]);
+
+    // Hold delivery of a browser-owned track until after local teardown.
+    const lateGrant = await learnerPage.evaluate(async () => {
+      const { BrowserCaptureSource } = await import('/media/capture.js');
+      const browserStream = await window.navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const track = browserStream.getVideoTracks()[0];
+      let grant;
+      const delayedStream = new Promise((resolve) => { grant = resolve; });
+      const source = new BrowserCaptureSource({ getUserMedia: () => delayedStream });
+      try {
+        const pending = source.requestVideo();
+        const stateBeforeGrant = track.readyState;
+        source.cleanup();
+        grant(browserStream);
+        const result = await pending;
+        return {
+          stateBeforeGrant,
+          stateAfterGrant: track.readyState,
+          hasCurrentTrack: source.currentVideoTrack !== null,
+          errorCode: result.ok ? null : result.error.code,
+        };
+      } finally {
+        for (const browserTrack of browserStream.getTracks()) browserTrack.stop();
+      }
+    });
+    assert.deepEqual(lateGrant, {
+      stateBeforeGrant: 'live',
+      stateAfterGrant: 'ended',
+      hasCurrentTrack: false,
+      errorCode: 'CANCELLED',
+    });
+    console.log('PASS: late browser camera grant ended after capture cleanup');
 
     // Ephemeral in-memory test signaling relay between the two separate contexts.
     await learnerPage.exposeFunction('__onDescription', async (msg) => {
